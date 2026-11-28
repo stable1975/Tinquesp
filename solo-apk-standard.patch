@@ -1,0 +1,59 @@
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index 60be190..dad75ec 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -51,8 +51,8 @@ jobs:
+       - name: Grant execute permission for gradlew
+         run: chmod +x gradlew
+ 
+-      - name: Build All Release Variants
+-        run: ./gradlew assembleStandardRelease assembleQqmusicRelease assembleKugouRelease
++      - name: Build Standard Release
++        run: ./gradlew assembleStandardRelease
+ 
+       - name: Prepare and Organize Release APKs
+         id: prepare_apks
+@@ -74,27 +74,13 @@ jobs:
+ 
+           mkdir -p release-apks
+ 
+-          # Standard flavor (com.samuel.musicbeat)
++          # Standard flavor (com.music.tinque)
+           for f in app/build/outputs/apk/standard/release/app-standard-*.apk; do
+             [ -f "$f" ] || continue
+             base=$(basename "$f" | sed -E 's/app-standard-(.*)-release(-unsigned)?\.apk/\1/')
+             cp "$f" "release-apks/Tinque-${TAG}-standard-${base}.apk"
+           done
+ 
+-          # OnePlus / OPPO Whitelisted: QQ Music flavor (com.tencent.qqmusic)
+-          for f in app/build/outputs/apk/qqmusic/release/app-qqmusic-*.apk; do
+-            [ -f "$f" ] || continue
+-            base=$(basename "$f" | sed -E 's/app-qqmusic-(.*)-release(-unsigned)?\.apk/\1/')
+-            cp "$f" "release-apks/Tinque-${TAG}-oneplus-qqmusic-${base}.apk"
+-          done
+-
+-          # OnePlus / OPPO Whitelisted: Kugou flavor (com.kugou.android)
+-          for f in app/build/outputs/apk/kugou/release/app-kugou-*.apk; do
+-            [ -f "$f" ] || continue
+-            base=$(basename "$f" | sed -E 's/app-kugou-(.*)-release(-unsigned)?\.apk/\1/')
+-            cp "$f" "release-apks/Tinque-${TAG}-oneplus-kugou-${base}.apk"
+-          done
+-
+           ls -lh release-apks/
+ 
+       - name: Generate Release Notes
+@@ -109,14 +95,6 @@ jobs:
+ 
+           ---
+ 
+-          ### 📦 Variant Selection Guide
+-
+-          | Variant | Package Name (`applicationId`) | Recommended For |
+-          | :--- | :--- | :--- |
+-          | **Standard** | `com.samuel.musicbeat` | **All general Android devices** (Pixel, Samsung, Motorola, Xiaomi, etc.) |
+-          | **OnePlus (QQ Music)** | `com.tencent.qqmusic` | **OnePlus, OPPO, Realme** devices to unlock native **Dolby Atmos, Dirac, & OReality** audio effects |
+-          | **OnePlus (KuGou)** | `com.kugou.android` | Alternative OnePlus/OPPO whitelist package for hardware audio enhancement |
+-
+           > [!TIP]
+           > For 99% of modern phones, download the **`arm64-v8a`** APK for best performance and smaller file size. If unsure, download the **`universal`** APK.
+           EOF
