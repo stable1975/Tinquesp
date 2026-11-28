@@ -190,6 +190,17 @@ kotlin {
 
 
 
+// Only the standard flavor is built. The other flavors stay declared, but their
+// variants are switched off, so a plain `./gradlew assemble` (or `build`) no
+// longer compiles QQ Music, KuGou, dev or noInternet.
+androidComponents {
+    beforeVariants { variant ->
+        if (variant.flavorName != "standard") {
+            variant.enable = false
+        }
+    }
+}
+
 dependencies {
     // ---- Compose (Material 3) ----
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")

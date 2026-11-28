@@ -3,7 +3,7 @@ name: Android CI
 on: [push, pull_request]
 
 jobs:
-  build-dev-debug:
+  build-standard-debug:
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
 
@@ -26,14 +26,14 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
-    - name: Build Dev Debug APK
-      run: ./gradlew assembleDevDebug
+    - name: Build Standard Debug APK
+      run: ./gradlew assembleStandardDebug
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4
       with:
-        name: bitchord-dev-debug
-        path: app/build/outputs/apk/dev/debug/*.apk
+        name: bitchord-standard-debug
+        path: app/build/outputs/apk/standard/debug/*.apk
 
   build-prod-release:
     if: github.ref == 'refs/heads/main'
