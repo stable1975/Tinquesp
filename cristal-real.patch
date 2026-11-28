@@ -1,0 +1,366 @@
+diff --git a/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/ArtistHeroPage.kt b/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/ArtistHeroPage.kt
+index ad690ed..22f4dab 100644
+--- a/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/ArtistHeroPage.kt
++++ b/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/ArtistHeroPage.kt
+@@ -81,7 +81,10 @@ import com.music.bitchord.ui.components.PAGE_GUTTER
+ import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
+ import com.music.bitchord.ui.components.glassContentColor
+ import com.music.bitchord.ui.components.isGlassSupported
+-import com.music.bitchord.ui.components.lightweightLiquidGlass
++import com.music.bitchord.ui.components.LocalPageGlassBackdrop
++import com.music.bitchord.ui.components.pageGlass
++import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
++import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
+ import com.music.bitchord.ui.components.thumbnailBorder
+ import com.music.bitchord.ui.icons.BitChordIcons
+ import com.music.bitchord.ui.theme.rememberArtworkPaletteOf
+@@ -158,6 +161,24 @@ fun ArtistHeroPage(
+     }
+ 
+     BoxWithConstraints(modifier.fillMaxSize().background(palette.wash)) {
++        // The page's own background, recorded apart from the list: what the
++        // glass buttons and the latest-album card sample (the list as a whole
++        // would be them sampling themselves).
++        val glassOn = LocalLiquidGlassEnabled.current && isGlassSupported()
++        val pageBase = palette.wash
++        val pagePaint: androidx.compose.ui.graphics.drawscope.ContentDrawScope.() -> Unit =
++            remember(pageBase) {
++                {
++                    drawRect(pageBase)
++                    drawContent()
++                }
++            }
++        val pageBackdrop = rememberLayerBackdrop(onDraw = pagePaint)
++        androidx.compose.runtime.CompositionLocalProvider(
++            LocalPageGlassBackdrop provides (if (glassOn) pageBackdrop else null),
++        ) {
++        if (glassOn) Box(Modifier.fillMaxSize().layerBackdrop(pageBackdrop))
++
+         val heroHeight = (maxWidth * 1.1f).coerceAtMost(maxHeight * 0.52f)
+         val pageWidth = maxWidth - 64.dp
+ 
+@@ -402,7 +423,9 @@ fun ArtistHeroPage(
+                 }
+             }
+         }
+-    }
++    
++        }
++}
+ }
+ 
+ @Composable
+@@ -434,7 +457,7 @@ private fun HeroCircleButton(
+                     Modifier.clip(CircleShape).background(Color.White)
+                 } else {
+                     // Glass like the tab bar; the glass draws its own edge.
+-                    Modifier.lightweightLiquidGlass(shape = CircleShape, fallbackColor = Color.White.copy(alpha = 0.14f))
++                    Modifier.pageGlass(shape = CircleShape, fallbackColor = Color.White.copy(alpha = 0.14f))
+                 },
+             )
+             .clickable(onClick = onClick),
+@@ -521,7 +544,7 @@ private fun LatestAlbumCard(
+     Row(
+         modifier = modifier
+             .fillMaxWidth()
+-            .lightweightLiquidGlass(shape = RoundedCornerShape(32.dp), fallbackColor = container)
++            .pageGlass(shape = RoundedCornerShape(32.dp), fallbackColor = container)
+             .clickable(onClick = onClick)
+             .padding(14.dp),
+         verticalAlignment = Alignment.CenterVertically,
+@@ -556,7 +579,7 @@ private fun LatestAlbumCard(
+         Box(
+             modifier = Modifier
+                 .size(48.dp)
+-                .lightweightLiquidGlass(shape = CircleShape, fallbackColor = Color.White.copy(alpha = 0.14f))
++                .pageGlass(shape = CircleShape, fallbackColor = Color.White.copy(alpha = 0.14f))
+                 .clickable {
+                     if (inLibrary) {
+                         LibraryEntryStore.remove(LibraryEntryType.ALBUM, key)
+diff --git a/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/DrillDownActionRow.kt b/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/DrillDownActionRow.kt
+index 2646f66..549997d 100644
+--- a/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/DrillDownActionRow.kt
++++ b/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/DrillDownActionRow.kt
+@@ -63,7 +63,7 @@ import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
+ import com.music.bitchord.ui.components.PAGE_GUTTER
+ import com.music.bitchord.ui.components.glassContentColor
+ import com.music.bitchord.ui.components.isGlassSupported
+-import com.music.bitchord.ui.components.lightweightLiquidGlass
++import com.music.bitchord.ui.components.pageGlass
+ import com.music.bitchord.ui.haptics.Haptic
+ import com.music.bitchord.ui.haptics.rememberHaptics
+ import com.music.bitchord.ui.icons.BitChordIcons
+@@ -219,9 +219,9 @@ fun DrillDownActionRow(
+ }
+ 
+ /**
+- * One round button of [DrillDownActionRow]. With [glass] it is lightweight
+- * Liquid Glass (the same tint, highlight and hairline as the bars), falling back
+- * to [container] when glass is off; the glass draws its own edge, so [border]
++ * One round button of [DrillDownActionRow]. With [glass] it is the tab bar's
++ * Liquid Glass over the page's background (see [pageGlass]), falling back to
++ * [container] when glass is off; the glass draws its own edge, so [border]
+  * only applies to the plain button.
+  */
+ @Composable
+@@ -239,7 +239,7 @@ private fun CircleButton(
+             .size(size)
+             .then(
+                 if (glass) {
+-                    Modifier.lightweightLiquidGlass(shape = CircleShape, fallbackColor = container)
++                    Modifier.pageGlass(shape = CircleShape, fallbackColor = container)
+                 } else {
+                     Modifier
+                         .clip(CircleShape)
+diff --git a/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/DrillDownSongList.kt b/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/DrillDownSongList.kt
+index c2bad5b..f350f37 100644
+--- a/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/DrillDownSongList.kt
++++ b/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/DrillDownSongList.kt
+@@ -58,6 +58,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+ import androidx.compose.foundation.lazy.itemsIndexed
+ import androidx.compose.foundation.lazy.rememberLazyListState
+ import androidx.compose.foundation.shape.CircleShape
++import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.rounded.Album
+@@ -701,6 +702,22 @@ fun DrillDownSongList(
+         onDispose { com.music.bitchord.ui.components.ReorderUndo.clear() }
+     }
+ 
++    // The page's own background (its colour and artwork), recorded apart from
++    // the lists, is what the glass buttons in the action row sample: the app
++    // backdrop records the whole page, buttons included.
++    val pageGlassOn = com.music.bitchord.ui.components.LocalLiquidGlassEnabled.current &&
++        com.music.bitchord.ui.components.isGlassSupported()
++    val pageBase = if (fullScreenArtwork) artworkPalette.wash else MaterialTheme.colorScheme.background
++    val pagePaint: androidx.compose.ui.graphics.drawscope.ContentDrawScope.() -> Unit =
++        remember(pageBase) {
++            {
++                drawRect(pageBase)
++                drawContent()
++            }
++        }
++    val pageGlassBackdrop = com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop(onDraw = pagePaint)
++    val pageGlassSource = if (pageGlassOn) pageGlassBackdrop else null
++
+     // The page art lives here, outside both layouts, so a list/grid switch
+     // neither rebuilds nor reloads it.
+     BoxWithConstraints(
+@@ -710,6 +727,17 @@ fun DrillDownSongList(
+     ) {
+     val outerArtHeight = (maxWidth / COLLECTION_ART_RATIO).coerceAtMost(maxHeight * 0.6f)
+     val outerArtHeightPx = with(LocalDensity.current) { outerArtHeight.toPx() }
++    Box(
++        Modifier
++            .fillMaxSize()
++            .then(
++                if (pageGlassSource != null) {
++                    Modifier.layerBackdrop(pageGlassBackdrop)
++                } else {
++                    Modifier
++                },
++            ),
++    ) {
+     if (fullScreenArtwork) {
+         CollectionPageBackground(
+             imageUrl = pageArtworkUrl,
+@@ -730,6 +758,7 @@ fun DrillDownSongList(
+             },
+         )
+     }
++    }
+ 
+     if (viewType == LibraryViewType.GRID) {
+         var gridSongs by remember(songs) { mutableStateOf(songs) }
+@@ -855,7 +884,10 @@ fun DrillDownSongList(
+                     )
+                 }
+                 if (!selectionMode) item(span = { GridItemSpan(maxLineSpan) }) {
+-                    DrillDownActionRow(
++                    androidx.compose.runtime.CompositionLocalProvider(
++ com.music.bitchord.ui.components.LocalPageGlassBackdrop provides pageGlassSource,
++ ) {
++DrillDownActionRow(
+                         modifier = Modifier
+                             .gridHeaderBleed(gridSpacing.vertical, extraBottom = (4.dp - gridSpacing.cardPadding).coerceAtLeast(0.dp))
+                             .gridPinchHeader(),
+@@ -870,6 +902,7 @@ fun DrillDownSongList(
+                         reorderEnabled = reorderEnabled,
+                         onReorderToggle = onReorderToggle,
+                     )
++}
+                 }
+                 if (selectionToolbar != null) {
+                     item(span = { GridItemSpan(maxLineSpan) }) {
+@@ -1026,7 +1059,10 @@ fun DrillDownSongList(
+                     )
+                 }
+                 if (!selectionMode) item {
+-                    DrillDownActionRow(
++                    androidx.compose.runtime.CompositionLocalProvider(
++ com.music.bitchord.ui.components.LocalPageGlassBackdrop provides pageGlassSource,
++ ) {
++DrillDownActionRow(
+                         pageColor = if (fullScreenArtwork) artworkPalette.wash else MaterialTheme.colorScheme.background,
+                         songs = songs,
+                         viewType = viewType,
+@@ -1038,6 +1074,7 @@ fun DrillDownSongList(
+                         reorderEnabled = reorderEnabled,
+                         onReorderToggle = onReorderToggle,
+                     )
++}
+                 }
+                 if (selectionToolbar != null) {
+                     item { selectionToolbar(selectionToolbarContentColor) }
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/LiquidGlass.kt b/app/src/main/java/com/music/bitchord/ui/components/LiquidGlass.kt
+index 32bb948..3c94f10 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/LiquidGlass.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/LiquidGlass.kt
+@@ -181,6 +181,35 @@ fun glassSelectionPillColor(): Color {
+ /** The role the floating top-bar glass takes; a page can ask for the tab bar's. */
+ val LocalTopBarGlassRole = staticCompositionLocalOf { GlassRole.Control }
+ 
++/**
++ * What the buttons inside a page's scrolling content sample for their glass: a
++ * recording of the page's own background (its colour and artwork) kept apart
++ * from the list. The app backdrop records the whole page, buttons included, so
++ * glass inside it would be sampling itself. Null where there is none; the
++ * buttons then fall back to [lightweightLiquidGlass].
++ */
++val LocalPageGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }
++
++/**
++ * The tab bar's own Liquid Glass (blur, lens, tint) for a control that sits
++ * inside page content, sampling [backdrop] — by default [LocalPageGlassBackdrop].
++ * With no backdrop to sample, or with glass off, the lightweight tint stands in.
++ */
++@Composable
++fun Modifier.pageGlass(
++    shape: CornerBasedShape,
++    fallbackColor: Color,
++    backdrop: Backdrop? = LocalPageGlassBackdrop.current,
++    role: GlassRole = GlassRole.TabBar,
++): Modifier {
++    val glassOn = LocalLiquidGlassEnabled.current && isGlassSupported()
++    return if (backdrop != null && glassOn) {
++        liquidGlass(shape = shape, role = role, backdropOverride = backdrop)
++    } else {
++        lightweightLiquidGlass(shape = shape, fallbackColor = fallbackColor)
++    }
++}
++
+ /**
+  * A lightweight visual match for liquid glass over a stable background.
+  *
+@@ -270,6 +299,12 @@ fun Modifier.liquidGlass(
+     surfaceAlpha: Float? = null,
+     /** What the surface is, for the per-part values of Mornye-style glass. */
+     role: GlassRole = if (surfaceAlpha != null) GlassRole.Overlay else GlassRole.Control,
++    /**
++     * A backdrop to sample in place of [LocalAppBackdrop]: for glass that sits
++     * inside the very content the app backdrop records, which would otherwise
++     * be sampling itself.
++     */
++    backdropOverride: Backdrop? = null,
+ ): Modifier {
+     if (!isGlassSupported()) return this
+     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+@@ -277,7 +312,7 @@ fun Modifier.liquidGlass(
+         return background(MaterialTheme.colorScheme.surface, shape)
+             .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+     }
+-    val backdrop = LocalAppBackdrop.current
++    val backdrop = backdropOverride ?: LocalAppBackdrop.current
+     val exportedBackdrop = LocalGlassExport.current
+     val renderStyle by AppSettings.glassRenderStyle.collectAsStateWithLifecycle()
+     if (renderStyle == GlassRenderStyle.CLEAR) {
+diff --git a/app/src/main/java/com/music/bitchord/ui/screens/LocalMusicScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/LocalMusicScreen.kt
+index 809b892..8579b25 100644
+--- a/app/src/main/java/com/music/bitchord/ui/screens/LocalMusicScreen.kt
++++ b/app/src/main/java/com/music/bitchord/ui/screens/LocalMusicScreen.kt
+@@ -1,6 +1,6 @@
+ package com.music.bitchord.ui.screens
+ 
+-import com.music.bitchord.ui.components.lightweightLiquidGlass
++import com.music.bitchord.ui.components.pageGlass
+ import com.music.bitchord.ui.components.GlassDropdownMenu
+ import com.music.bitchord.ui.components.SelectionDeleteEffect
+ import com.music.bitchord.ui.components.SelectionScopeEffect
+@@ -1476,6 +1476,21 @@ private fun SongsTab(
+         com.music.bitchord.ui.components.FloatingBarsMetrics.heightPx.toDp()
+     }
+     val shuffleBottomPadding = if (barsTop > 0.dp) barsTop + 8.dp else contentPadding.calculateBottomPadding() + 12.dp
++    // The list recorded on its own, for the shuffle button's glass: the page as
++    // a whole is one recorded layer the button would be sampling itself in.
++    val shuffleGlassOn = com.music.bitchord.ui.components.LocalLiquidGlassEnabled.current &&
++        com.music.bitchord.ui.components.isGlassSupported()
++    val songsPageColor = MaterialTheme.colorScheme.background
++    val songsPagePaint: androidx.compose.ui.graphics.drawscope.ContentDrawScope.() -> Unit =
++        remember(songsPageColor) {
++            {
++                drawRect(songsPageColor)
++                drawContent()
++            }
++        }
++    val songsListBackdrop = com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop(onDraw = songsPagePaint)
++    val songsListRecorder = if (shuffleGlassOn) Modifier.layerBackdrop(songsListBackdrop) else Modifier
++    val shuffleBackdrop = if (shuffleGlassOn) songsListBackdrop else null
+     if (viewType == LibraryViewType.GRID) {
+         val gridState = rememberLazyGridState()
+         Box(modifier = Modifier.fillMaxSize()) {
+@@ -1485,7 +1500,7 @@ private fun SongsTab(
+             LazyVerticalGrid(
+                 columns = ScaledGridCells(gridCols),
+                 state = gridState,
+-                modifier = Modifier.fillMaxSize().pinchToResizeGrid(GridKind.SONGS, gridCols),
++                modifier = Modifier.fillMaxSize().then(songsListRecorder).pinchToResizeGrid(GridKind.SONGS, gridCols),
+                 contentPadding = PaddingValues(
+                     start = PAGE_GUTTER,
+                     end = PAGE_GUTTER,
+@@ -1545,6 +1560,7 @@ private fun SongsTab(
+             if (onShuffleAll != null && songs.isNotEmpty() && selectedIds.isEmpty()) {
+                 FloatingShuffleButton(
+                     onClick = { onShuffleAll(songs) },
++                    backdrop = shuffleBackdrop,
+                     modifier = Modifier
+                         .align(Alignment.BottomEnd)
+                         .padding(end = 24.dp, bottom = shuffleBottomPadding),
+@@ -1556,7 +1572,7 @@ private fun SongsTab(
+         Box(modifier = Modifier.fillMaxSize()) {
+             LazyColumn(
+                 state = listState,
+-                modifier = Modifier.fillMaxSize(),
++                modifier = Modifier.fillMaxSize().then(songsListRecorder),
+                 contentPadding = contentPadding,
+             ) {
+                 item {
+@@ -1608,6 +1624,7 @@ private fun SongsTab(
+             if (onShuffleAll != null && songs.isNotEmpty() && selectedIds.isEmpty()) {
+                 FloatingShuffleButton(
+                     onClick = { onShuffleAll(songs) },
++                    backdrop = shuffleBackdrop,
+                     modifier = Modifier
+                         .align(Alignment.BottomEnd)
+                         .padding(end = 24.dp, bottom = shuffleBottomPadding),
+@@ -1619,13 +1636,18 @@ private fun SongsTab(
+ 
+ /** Round glass button that plays the whole list shuffled. */
+ @Composable
+-private fun FloatingShuffleButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
++private fun FloatingShuffleButton(
++    onClick: () -> Unit,
++    modifier: Modifier = Modifier,
++    /** The list the button floats over, recorded for its glass to sample. */
++    backdrop: com.music.bitchord.ui.components.backdrop.Backdrop? = null,
++) {
+     val glassOn = com.music.bitchord.ui.components.LocalLiquidGlassEnabled.current &&
+         com.music.bitchord.ui.components.isGlassSupported()
+     Box(
+         modifier = modifier
+             .size(56.dp)
+-            .lightweightLiquidGlass(shape = CircleShape, fallbackColor = Color(0xE61C1C1E))
++            .pageGlass(shape = CircleShape, fallbackColor = Color(0xE61C1C1E), backdrop = backdrop)
+             .clickable(onClick = onClick),
+         contentAlignment = Alignment.Center,
+     ) {
