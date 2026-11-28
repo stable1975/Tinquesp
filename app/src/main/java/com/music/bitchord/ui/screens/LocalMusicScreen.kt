@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.components.lightweightLiquidGlass
 import com.music.bitchord.ui.components.GlassDropdownMenu
 import com.music.bitchord.ui.components.SelectionDeleteEffect
 import com.music.bitchord.ui.components.SelectionScopeEffect
@@ -958,10 +959,9 @@ fun LocalMusicScreen(
                                     )
                                 }
                                 else -> androidx.compose.runtime.CompositionLocalProvider(
-                                    com.music.bitchord.feature.localmusic.ui.components.LocalDrillDownHeaderExtra provides if (isAlbumPage) {
+                                    com.music.bitchord.feature.localmusic.ui.components.LocalDrillDownActionExtra provides if (isAlbumPage) {
                                         {
-                                            com.music.bitchord.feature.library.ui.components.LibraryAddChip(
-                                                type = com.music.bitchord.feature.library.data.LibraryEntryType.ALBUM,
+                                            com.music.bitchord.feature.localmusic.ui.components.LibraryAddCircleButton(
                                                 title = key.label,
                                                 artist = key.songs.firstOrNull()?.let { it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist },
                                                 artworkUrl = key.art ?: key.songs.firstNotNullOfOrNull { it.thumbnailUrl },
@@ -1620,19 +1620,19 @@ private fun SongsTab(
 /** Round glass button that plays the whole list shuffled. */
 @Composable
 private fun FloatingShuffleButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val glassOn = com.music.bitchord.ui.components.LocalLiquidGlassEnabled.current &&
+        com.music.bitchord.ui.components.isGlassSupported()
     Box(
         modifier = modifier
             .size(56.dp)
-            .clip(CircleShape)
-            .background(Color(0xE61C1C1E))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+            .lightweightLiquidGlass(shape = CircleShape, fallbackColor = Color(0xE61C1C1E))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = Icons.Rounded.Shuffle,
             contentDescription = stringResource(R.string.shuffle),
-            tint = Color.White,
+            tint = if (glassOn) com.music.bitchord.ui.components.glassContentColor() else Color.White,
             modifier = Modifier.size(26.dp),
         )
     }

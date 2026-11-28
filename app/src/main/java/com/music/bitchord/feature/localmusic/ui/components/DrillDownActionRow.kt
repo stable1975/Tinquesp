@@ -1,5 +1,6 @@
 package com.music.bitchord.feature.localmusic.ui.components
 
+import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -24,6 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LibraryAdd
+import androidx.compose.material.icons.rounded.LibraryAddCheck
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material3.Icon
@@ -32,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -50,7 +55,17 @@ import androidx.compose.ui.unit.dp
 import com.music.bitchord.R
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.LibraryViewType
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.bitchord.feature.library.data.LibraryEntryStore
+import com.music.bitchord.feature.library.data.LibraryEntryType
+import com.music.bitchord.feature.library.data.albumKey
+import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
 import com.music.bitchord.ui.components.PAGE_GUTTER
+import com.music.bitchord.ui.components.glassContentColor
+import com.music.bitchord.ui.components.isGlassSupported
+import com.music.bitchord.ui.components.lightweightLiquidGlass
+import com.music.bitchord.ui.haptics.Haptic
+import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.icons.BitChordIcons
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -58,6 +73,13 @@ import kotlinx.coroutines.launch
 /** M3 Expressive "fast spatial" spring, for the buttons' squash and the icon morph. */
 private const val FAST_DAMPING = 0.6f
 private const val FAST_STIFFNESS = 800f
+
+/**
+ * A round button a page adds at the end of the action row — the album page's
+ * "Add to library". Provided around the page rather than passed down through
+ * each of the list's header variants.
+ */
+val LocalDrillDownActionExtra = compositionLocalOf<(@Composable () -> Unit)?> { null }
 
 private val SIDE_BUTTON = 52.dp
 private val PLAY_BUTTON = 72.dp
@@ -107,6 +129,10 @@ fun DrillDownActionRow(
     val ink = if (darkPage) Color.White else Color.Black
     val circle = ink.copy(alpha = 0.14f)
     val circleBorder = ink.copy(alpha = 0.28f)
+    // The round side buttons are Glass, like the tab bar, so their glyphs take
+    // the glass's own ink rather than the page's.
+    val glassOn = LocalLiquidGlassEnabled.current && isGlassSupported()
+    val sideInk = if (glassOn) glassContentColor() else ink
 
     // One element (row and the gap under it), so a grid, which overlays an
     // item's separate pieces instead of stacking them, keeps the gap too.
@@ -125,22 +151,22 @@ fun DrillDownActionRow(
                 if (onViewTypeToggle != null && viewType != null) {
                     val grid = viewType == LibraryViewType.GRID
                     CircleButton(
-                        size = SIDE_BUTTON, container = circle, border = circleBorder,
+                        size = SIDE_BUTTON, container = circle, border = circleBorder, glass = true,
                         label = stringResource(if (grid) R.string.switch_to_list_view else R.string.switch_to_grid_view),
                         onClick = onViewTypeToggle,
                     ) {
-                        ViewTypeMorphIcon(grid = grid, color = ink, modifier = Modifier.size(22.dp), state = viewMorph)
+                        ViewTypeMorphIcon(grid = grid, color = sideInk, modifier = Modifier.size(22.dp), state = viewMorph)
                     }
                 }
                 CircleButton(
-                    size = SIDE_BUTTON, container = circle, border = circleBorder,
+                    size = SIDE_BUTTON, container = circle, border = circleBorder, glass = true,
                     label = stringResource(R.string.shuffle),
                     onClick = { if (songs.isNotEmpty()) onShuffle(songs) },
                 ) {
                     Icon(
                         com.music.bitchord.ui.icons.PlayerControlIcons.Shuffle,
                         contentDescription = null,
-                        tint = ink,
+                        tint = sideInk,
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -164,33 +190,40 @@ fun DrillDownActionRow(
                         size = SIDE_BUTTON,
                         container = if (reorderEnabled) MaterialTheme.colorScheme.primaryContainer else circle,
                         border = if (reorderEnabled) null else circleBorder,
+                        glass = !reorderEnabled,
                         label = stringResource(R.string.toggle_playlist_reorder),
                         onClick = onReorderToggle,
                     ) {
                         Icon(
                             Icons.Rounded.OpenWith,
                             contentDescription = null,
-                            tint = if (reorderEnabled) MaterialTheme.colorScheme.onPrimaryContainer else ink,
+                            tint = if (reorderEnabled) MaterialTheme.colorScheme.onPrimaryContainer else sideInk,
                             modifier = Modifier.size(22.dp),
                         )
                     }
                 }
                 if (onMore != null) {
                     CircleButton(
-                        size = SIDE_BUTTON, container = circle, border = circleBorder,
+                        size = SIDE_BUTTON, container = circle, border = circleBorder, glass = true,
                         label = stringResource(R.string.more),
                         onClick = onMore,
                     ) {
-                        Icon(Icons.Rounded.MoreHoriz, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
+                        Icon(Icons.Rounded.MoreHoriz, contentDescription = null, tint = sideInk, modifier = Modifier.size(24.dp))
                     }
                 }
+                LocalDrillDownActionExtra.current?.invoke()
             }
         }
         Spacer(Modifier.height(4.dp))
     }
 }
 
-/** One round button of [DrillDownActionRow]. */
+/**
+ * One round button of [DrillDownActionRow]. With [glass] it is lightweight
+ * Liquid Glass (the same tint, highlight and hairline as the bars), falling back
+ * to [container] when glass is off; the glass draws its own edge, so [border]
+ * only applies to the plain button.
+ */
 @Composable
 private fun CircleButton(
     size: Dp,
@@ -198,14 +231,22 @@ private fun CircleButton(
     border: Color?,
     label: String,
     onClick: () -> Unit,
+    glass: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     Box(
         modifier = Modifier
             .size(size)
-            .clip(CircleShape)
-            .background(container, CircleShape)
-            .then(if (border != null) Modifier.border(1.dp, border, CircleShape) else Modifier)
+            .then(
+                if (glass) {
+                    Modifier.lightweightLiquidGlass(shape = CircleShape, fallbackColor = container)
+                } else {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(container, CircleShape)
+                        .then(if (border != null) Modifier.border(1.dp, border, CircleShape) else Modifier)
+                },
+            )
             .clickable(onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -271,3 +312,50 @@ private val LIST_RECTS = listOf(
     floatArrayOf(0f, 13f, 8f, 8f, 2.5f),
     floatArrayOf(11f, 15.3f, 11f, 3.4f, 1.7f),
 )
+
+/**
+ * The album page's "Add to library" as one more round Glass button in the
+ * action row: a toggle that reads as added once the album is in, and says what
+ * it did with a toast.
+ */
+@Composable
+fun LibraryAddCircleButton(
+    title: String,
+    artist: String?,
+    artworkUrl: String?,
+) {
+    val context = LocalContext.current
+    val haptics = rememberHaptics()
+    val entries by LibraryEntryStore.entries.collectAsStateWithLifecycle()
+    val key = albumKey(title, artist)
+    val inLibrary = remember(entries, key) {
+        entries.any { it.type == LibraryEntryType.ALBUM && it.key == key }
+    }
+    val page = MaterialTheme.colorScheme.background
+    val ink = if (page.luminance() < 0.5f) Color.White else Color.Black
+    val glassOn = LocalLiquidGlassEnabled.current && isGlassSupported()
+    CircleButton(
+        size = SIDE_BUTTON,
+        container = ink.copy(alpha = 0.14f),
+        border = ink.copy(alpha = 0.28f),
+        glass = true,
+        label = stringResource(if (inLibrary) R.string.remove_from_library else R.string.add_to_library),
+        onClick = {
+            haptics.play(Haptic.Select)
+            if (inLibrary) {
+                LibraryEntryStore.remove(LibraryEntryType.ALBUM, key)
+                Toast.makeText(context, R.string.removed_from_library, Toast.LENGTH_SHORT).show()
+            } else {
+                LibraryEntryStore.addAlbum(title, artist, artworkUrl)
+                Toast.makeText(context, R.string.added_to_library, Toast.LENGTH_SHORT).show()
+            }
+        },
+    ) {
+        Icon(
+            imageVector = if (inLibrary) Icons.Rounded.LibraryAddCheck else Icons.Rounded.LibraryAdd,
+            contentDescription = null,
+            tint = if (glassOn) glassContentColor() else ink,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}

@@ -78,6 +78,10 @@ import com.music.bitchord.feature.library.data.LibraryEntryType
 import com.music.bitchord.feature.library.data.albumKey
 import com.music.bitchord.feature.library.data.artistKey
 import com.music.bitchord.ui.components.PAGE_GUTTER
+import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
+import com.music.bitchord.ui.components.glassContentColor
+import com.music.bitchord.ui.components.isGlassSupported
+import com.music.bitchord.ui.components.lightweightLiquidGlass
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.theme.rememberArtworkPaletteOf
@@ -421,13 +425,17 @@ private fun HeroCircleButton(
     onClick: () -> Unit,
     solid: Boolean = false,
 ) {
+    val glassOn = !solid && LocalLiquidGlassEnabled.current && isGlassSupported()
     Box(
         modifier = Modifier
             .size(size)
-            .clip(CircleShape)
-            .background(if (solid) Color.White else Color.White.copy(alpha = 0.14f))
             .then(
-                if (solid) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
+                if (solid) {
+                    Modifier.clip(CircleShape).background(Color.White)
+                } else {
+                    // Glass like the tab bar; the glass draws its own edge.
+                    Modifier.lightweightLiquidGlass(shape = CircleShape, fallbackColor = Color.White.copy(alpha = 0.14f))
+                },
             )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -435,7 +443,7 @@ private fun HeroCircleButton(
         Icon(
             imageVector = icon,
             contentDescription = description,
-            tint = if (solid) Color.Black else Color.White,
+            tint = if (solid) Color.Black else if (glassOn) glassContentColor() else Color.White,
             modifier = Modifier.size(if (solid) 40.dp else 26.dp),
         )
     }
@@ -513,9 +521,7 @@ private fun LatestAlbumCard(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(32.dp))
-            .background(container)
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(32.dp))
+            .lightweightLiquidGlass(shape = RoundedCornerShape(32.dp), fallbackColor = container)
             .clickable(onClick = onClick)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -546,11 +552,11 @@ private fun LatestAlbumCard(
             )
         }
         Spacer(Modifier.width(10.dp))
+        val addGlassOn = LocalLiquidGlassEnabled.current && isGlassSupported()
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .clip(CircleShape)
-                .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                .lightweightLiquidGlass(shape = CircleShape, fallbackColor = Color.White.copy(alpha = 0.14f))
                 .clickable {
                     if (inLibrary) {
                         LibraryEntryStore.remove(LibraryEntryType.ALBUM, key)
@@ -567,7 +573,7 @@ private fun LatestAlbumCard(
                 contentDescription = stringResource(
                     if (inLibrary) R.string.remove_from_library else R.string.add_to_library,
                 ),
-                tint = Color.White,
+                tint = if (addGlassOn) glassContentColor() else Color.White,
             )
         }
     }

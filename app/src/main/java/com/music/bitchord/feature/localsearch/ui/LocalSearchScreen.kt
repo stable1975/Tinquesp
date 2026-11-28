@@ -289,16 +289,8 @@ fun LocalSearchScreen(
                 // Albums and artists opened from search get "Add to Library"
                 // too, the same as from the Albums and Artists tabs.
                 val libraryChip: (@androidx.compose.runtime.Composable () -> Unit)? = when {
-                    isDrillDownAlbum -> {
-                        {
-                            com.music.bitchord.feature.library.ui.components.LibraryAddChip(
-                                type = com.music.bitchord.feature.library.data.LibraryEntryType.ALBUM,
-                                title = drillDownLabel.orEmpty(),
-                                artist = drillDownSongs.firstOrNull()?.let { it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist },
-                                artworkUrl = drillDownArt ?: drillDownSongs.firstNotNullOfOrNull { it.thumbnailUrl },
-                            )
-                        }
-                    }
+                    // An album's goes in its action row as a round button.
+                    isDrillDownAlbum -> null
                     isDrillDownArtist -> {
                         {
                             com.music.bitchord.feature.library.ui.components.LibraryAddChip(
@@ -311,8 +303,18 @@ fun LocalSearchScreen(
                     }
                     else -> null
                 }
+                val libraryAction: (@androidx.compose.runtime.Composable () -> Unit)? = if (isDrillDownAlbum) {
+                    {
+                        com.music.bitchord.feature.localmusic.ui.components.LibraryAddCircleButton(
+                            title = drillDownLabel.orEmpty(),
+                            artist = drillDownSongs.firstOrNull()?.let { it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist },
+                            artworkUrl = drillDownArt ?: drillDownSongs.firstNotNullOfOrNull { it.thumbnailUrl },
+                        )
+                    }
+                } else null
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.music.bitchord.feature.localmusic.ui.components.LocalDrillDownHeaderExtra provides libraryChip,
+                    com.music.bitchord.feature.localmusic.ui.components.LocalDrillDownActionExtra provides libraryAction,
                 ) {
                 DrillDownSongList(
                 label = drillDownLabel ?: "",
