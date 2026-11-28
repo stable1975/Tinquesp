@@ -1,6 +1,6 @@
 package com.music.bitchord.ui.screens
 
-import com.music.bitchord.ui.components.lightweightLiquidGlass
+import com.music.bitchord.ui.components.pageGlass
 import com.music.bitchord.ui.components.GlassDropdownMenu
 import com.music.bitchord.ui.components.SelectionDeleteEffect
 import com.music.bitchord.ui.components.SelectionScopeEffect
@@ -1476,6 +1476,21 @@ private fun SongsTab(
         com.music.bitchord.ui.components.FloatingBarsMetrics.heightPx.toDp()
     }
     val shuffleBottomPadding = if (barsTop > 0.dp) barsTop + 8.dp else contentPadding.calculateBottomPadding() + 12.dp
+    // The list recorded on its own, for the shuffle button's glass: the page as
+    // a whole is one recorded layer the button would be sampling itself in.
+    val shuffleGlassOn = com.music.bitchord.ui.components.LocalLiquidGlassEnabled.current &&
+        com.music.bitchord.ui.components.isGlassSupported()
+    val songsPageColor = MaterialTheme.colorScheme.background
+    val songsPagePaint: androidx.compose.ui.graphics.drawscope.ContentDrawScope.() -> Unit =
+        remember(songsPageColor) {
+            {
+                drawRect(songsPageColor)
+                drawContent()
+            }
+        }
+    val songsListBackdrop = com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop(onDraw = songsPagePaint)
+    val songsListRecorder = if (shuffleGlassOn) Modifier.layerBackdrop(songsListBackdrop) else Modifier
+    val shuffleBackdrop = if (shuffleGlassOn) songsListBackdrop else null
     if (viewType == LibraryViewType.GRID) {
         val gridState = rememberLazyGridState()
         Box(modifier = Modifier.fillMaxSize()) {
@@ -1485,7 +1500,7 @@ private fun SongsTab(
             LazyVerticalGrid(
                 columns = ScaledGridCells(gridCols),
                 state = gridState,
-                modifier = Modifier.fillMaxSize().pinchToResizeGrid(GridKind.SONGS, gridCols),
+                modifier = Modifier.fillMaxSize().then(songsListRecorder).pinchToResizeGrid(GridKind.SONGS, gridCols),
                 contentPadding = PaddingValues(
                     start = PAGE_GUTTER,
                     end = PAGE_GUTTER,
@@ -1545,6 +1560,7 @@ private fun SongsTab(
             if (onShuffleAll != null && songs.isNotEmpty() && selectedIds.isEmpty()) {
                 FloatingShuffleButton(
                     onClick = { onShuffleAll(songs) },
+                    backdrop = shuffleBackdrop,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 24.dp, bottom = shuffleBottomPadding),
@@ -1556,7 +1572,7 @@ private fun SongsTab(
         Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(songsListRecorder),
                 contentPadding = contentPadding,
             ) {
                 item {
@@ -1608,6 +1624,7 @@ private fun SongsTab(
             if (onShuffleAll != null && songs.isNotEmpty() && selectedIds.isEmpty()) {
                 FloatingShuffleButton(
                     onClick = { onShuffleAll(songs) },
+                    backdrop = shuffleBackdrop,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 24.dp, bottom = shuffleBottomPadding),
@@ -1619,13 +1636,18 @@ private fun SongsTab(
 
 /** Round glass button that plays the whole list shuffled. */
 @Composable
-private fun FloatingShuffleButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun FloatingShuffleButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** The list the button floats over, recorded for its glass to sample. */
+    backdrop: com.music.bitchord.ui.components.backdrop.Backdrop? = null,
+) {
     val glassOn = com.music.bitchord.ui.components.LocalLiquidGlassEnabled.current &&
         com.music.bitchord.ui.components.isGlassSupported()
     Box(
         modifier = modifier
             .size(56.dp)
-            .lightweightLiquidGlass(shape = CircleShape, fallbackColor = Color(0xE61C1C1E))
+            .pageGlass(shape = CircleShape, fallbackColor = Color(0xE61C1C1E), backdrop = backdrop)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

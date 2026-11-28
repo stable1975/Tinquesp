@@ -63,7 +63,7 @@ import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.glassContentColor
 import com.music.bitchord.ui.components.isGlassSupported
-import com.music.bitchord.ui.components.lightweightLiquidGlass
+import com.music.bitchord.ui.components.pageGlass
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.icons.BitChordIcons
@@ -219,9 +219,9 @@ fun DrillDownActionRow(
 }
 
 /**
- * One round button of [DrillDownActionRow]. With [glass] it is lightweight
- * Liquid Glass (the same tint, highlight and hairline as the bars), falling back
- * to [container] when glass is off; the glass draws its own edge, so [border]
+ * One round button of [DrillDownActionRow]. With [glass] it is the tab bar's
+ * Liquid Glass over the page's background (see [pageGlass]), falling back to
+ * [container] when glass is off; the glass draws its own edge, so [border]
  * only applies to the plain button.
  */
 @Composable
@@ -239,7 +239,7 @@ private fun CircleButton(
             .size(size)
             .then(
                 if (glass) {
-                    Modifier.lightweightLiquidGlass(shape = CircleShape, fallbackColor = container)
+                    Modifier.pageGlass(shape = CircleShape, fallbackColor = container)
                 } else {
                     Modifier
                         .clip(CircleShape)

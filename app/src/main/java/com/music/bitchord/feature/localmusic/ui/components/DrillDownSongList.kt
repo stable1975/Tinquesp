@@ -58,6 +58,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
@@ -701,6 +702,22 @@ fun DrillDownSongList(
         onDispose { com.music.bitchord.ui.components.ReorderUndo.clear() }
     }
 
+    // The page's own background (its colour and artwork), recorded apart from
+    // the lists, is what the glass buttons in the action row sample: the app
+    // backdrop records the whole page, buttons included.
+    val pageGlassOn = com.music.bitchord.ui.components.LocalLiquidGlassEnabled.current &&
+        com.music.bitchord.ui.components.isGlassSupported()
+    val pageBase = if (fullScreenArtwork) artworkPalette.wash else MaterialTheme.colorScheme.background
+    val pagePaint: androidx.compose.ui.graphics.drawscope.ContentDrawScope.() -> Unit =
+        remember(pageBase) {
+            {
+                drawRect(pageBase)
+                drawContent()
+            }
+        }
+    val pageGlassBackdrop = com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop(onDraw = pagePaint)
+    val pageGlassSource = if (pageGlassOn) pageGlassBackdrop else null
+
     // The page art lives here, outside both layouts, so a list/grid switch
     // neither rebuilds nor reloads it.
     BoxWithConstraints(
@@ -710,6 +727,17 @@ fun DrillDownSongList(
     ) {
     val outerArtHeight = (maxWidth / COLLECTION_ART_RATIO).coerceAtMost(maxHeight * 0.6f)
     val outerArtHeightPx = with(LocalDensity.current) { outerArtHeight.toPx() }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .then(
+                if (pageGlassSource != null) {
+                    Modifier.layerBackdrop(pageGlassBackdrop)
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
     if (fullScreenArtwork) {
         CollectionPageBackground(
             imageUrl = pageArtworkUrl,
@@ -729,6 +757,7 @@ fun DrillDownSongList(
                 if (atTop) -offset.toFloat() else -outerArtHeightPx * 2f
             },
         )
+    }
     }
 
     if (viewType == LibraryViewType.GRID) {
@@ -855,7 +884,10 @@ fun DrillDownSongList(
                     )
                 }
                 if (!selectionMode) item(span = { GridItemSpan(maxLineSpan) }) {
-                    DrillDownActionRow(
+                    androidx.compose.runtime.CompositionLocalProvider(
+ com.music.bitchord.ui.components.LocalPageGlassBackdrop provides pageGlassSource,
+ ) {
+DrillDownActionRow(
                         modifier = Modifier
                             .gridHeaderBleed(gridSpacing.vertical, extraBottom = (4.dp - gridSpacing.cardPadding).coerceAtLeast(0.dp))
                             .gridPinchHeader(),
@@ -870,6 +902,7 @@ fun DrillDownSongList(
                         reorderEnabled = reorderEnabled,
                         onReorderToggle = onReorderToggle,
                     )
+}
                 }
                 if (selectionToolbar != null) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
@@ -1026,7 +1059,10 @@ fun DrillDownSongList(
                     )
                 }
                 if (!selectionMode) item {
-                    DrillDownActionRow(
+                    androidx.compose.runtime.CompositionLocalProvider(
+ com.music.bitchord.ui.components.LocalPageGlassBackdrop provides pageGlassSource,
+ ) {
+DrillDownActionRow(
                         pageColor = if (fullScreenArtwork) artworkPalette.wash else MaterialTheme.colorScheme.background,
                         songs = songs,
                         viewType = viewType,
@@ -1038,6 +1074,7 @@ fun DrillDownSongList(
                         reorderEnabled = reorderEnabled,
                         onReorderToggle = onReorderToggle,
                     )
+}
                 }
                 if (selectionToolbar != null) {
                     item { selectionToolbar(selectionToolbarContentColor) }

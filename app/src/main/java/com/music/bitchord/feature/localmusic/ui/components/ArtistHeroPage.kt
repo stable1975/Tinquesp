@@ -81,7 +81,10 @@ import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
 import com.music.bitchord.ui.components.glassContentColor
 import com.music.bitchord.ui.components.isGlassSupported
-import com.music.bitchord.ui.components.lightweightLiquidGlass
+import com.music.bitchord.ui.components.LocalPageGlassBackdrop
+import com.music.bitchord.ui.components.pageGlass
+import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
+import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.theme.rememberArtworkPaletteOf
@@ -158,6 +161,24 @@ fun ArtistHeroPage(
     }
 
     BoxWithConstraints(modifier.fillMaxSize().background(palette.wash)) {
+        // The page's own background, recorded apart from the list: what the
+        // glass buttons and the latest-album card sample (the list as a whole
+        // would be them sampling themselves).
+        val glassOn = LocalLiquidGlassEnabled.current && isGlassSupported()
+        val pageBase = palette.wash
+        val pagePaint: androidx.compose.ui.graphics.drawscope.ContentDrawScope.() -> Unit =
+            remember(pageBase) {
+                {
+                    drawRect(pageBase)
+                    drawContent()
+                }
+            }
+        val pageBackdrop = rememberLayerBackdrop(onDraw = pagePaint)
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalPageGlassBackdrop provides (if (glassOn) pageBackdrop else null),
+        ) {
+        if (glassOn) Box(Modifier.fillMaxSize().layerBackdrop(pageBackdrop))
+
         val heroHeight = (maxWidth * 1.1f).coerceAtMost(maxHeight * 0.52f)
         val pageWidth = maxWidth - 64.dp
 
@@ -402,7 +423,9 @@ fun ArtistHeroPage(
                 }
             }
         }
-    }
+    
+        }
+}
 }
 
 @Composable
@@ -434,7 +457,7 @@ private fun HeroCircleButton(
                     Modifier.clip(CircleShape).background(Color.White)
                 } else {
                     // Glass like the tab bar; the glass draws its own edge.
-                    Modifier.lightweightLiquidGlass(shape = CircleShape, fallbackColor = Color.White.copy(alpha = 0.14f))
+                    Modifier.pageGlass(shape = CircleShape, fallbackColor = Color.White.copy(alpha = 0.14f))
                 },
             )
             .clickable(onClick = onClick),
@@ -521,7 +544,7 @@ private fun LatestAlbumCard(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .lightweightLiquidGlass(shape = RoundedCornerShape(32.dp), fallbackColor = container)
+            .pageGlass(shape = RoundedCornerShape(32.dp), fallbackColor = container)
             .clickable(onClick = onClick)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -556,7 +579,7 @@ private fun LatestAlbumCard(
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .lightweightLiquidGlass(shape = CircleShape, fallbackColor = Color.White.copy(alpha = 0.14f))
+                .pageGlass(shape = CircleShape, fallbackColor = Color.White.copy(alpha = 0.14f))
                 .clickable {
                     if (inLibrary) {
                         LibraryEntryStore.remove(LibraryEntryType.ALBUM, key)

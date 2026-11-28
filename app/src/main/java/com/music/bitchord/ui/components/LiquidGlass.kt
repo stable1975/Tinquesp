@@ -182,6 +182,35 @@ fun glassSelectionPillColor(): Color {
 val LocalTopBarGlassRole = staticCompositionLocalOf { GlassRole.Control }
 
 /**
+ * What the buttons inside a page's scrolling content sample for their glass: a
+ * recording of the page's own background (its colour and artwork) kept apart
+ * from the list. The app backdrop records the whole page, buttons included, so
+ * glass inside it would be sampling itself. Null where there is none; the
+ * buttons then fall back to [lightweightLiquidGlass].
+ */
+val LocalPageGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
+/**
+ * The tab bar's own Liquid Glass (blur, lens, tint) for a control that sits
+ * inside page content, sampling [backdrop] — by default [LocalPageGlassBackdrop].
+ * With no backdrop to sample, or with glass off, the lightweight tint stands in.
+ */
+@Composable
+fun Modifier.pageGlass(
+    shape: CornerBasedShape,
+    fallbackColor: Color,
+    backdrop: Backdrop? = LocalPageGlassBackdrop.current,
+    role: GlassRole = GlassRole.TabBar,
+): Modifier {
+    val glassOn = LocalLiquidGlassEnabled.current && isGlassSupported()
+    return if (backdrop != null && glassOn) {
+        liquidGlass(shape = shape, role = role, backdropOverride = backdrop)
+    } else {
+        lightweightLiquidGlass(shape = shape, fallbackColor = fallbackColor)
+    }
+}
+
+/**
  * A lightweight visual match for liquid glass over a stable background.
  *
  * This keeps the same translucent tint, directional highlight and hairline as
@@ -270,6 +299,12 @@ fun Modifier.liquidGlass(
     surfaceAlpha: Float? = null,
     /** What the surface is, for the per-part values of Mornye-style glass. */
     role: GlassRole = if (surfaceAlpha != null) GlassRole.Overlay else GlassRole.Control,
+    /**
+     * A backdrop to sample in place of [LocalAppBackdrop]: for glass that sits
+     * inside the very content the app backdrop records, which would otherwise
+     * be sampling itself.
+     */
+    backdropOverride: Backdrop? = null,
 ): Modifier {
     if (!isGlassSupported()) return this
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
@@ -277,7 +312,7 @@ fun Modifier.liquidGlass(
         return background(MaterialTheme.colorScheme.surface, shape)
             .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
     }
-    val backdrop = LocalAppBackdrop.current
+    val backdrop = backdropOverride ?: LocalAppBackdrop.current
     val exportedBackdrop = LocalGlassExport.current
     val renderStyle by AppSettings.glassRenderStyle.collectAsStateWithLifecycle()
     if (renderStyle == GlassRenderStyle.CLEAR) {
