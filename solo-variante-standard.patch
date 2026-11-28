@@ -1,0 +1,54 @@
+diff --git a/.github/workflows/android.yml b/.github/workflows/android.yml
+index a243405..e721a8f 100644
+--- a/.github/workflows/android.yml
++++ b/.github/workflows/android.yml
+@@ -3,7 +3,7 @@ name: Android CI
+ on: [push, pull_request]
+ 
+ jobs:
+-  build-dev-debug:
++  build-standard-debug:
+     if: github.ref != 'refs/heads/main'
+     runs-on: ubuntu-latest
+ 
+@@ -26,14 +26,14 @@ jobs:
+     - name: Grant execute permission for gradlew
+       run: chmod +x gradlew
+ 
+-    - name: Build Dev Debug APK
+-      run: ./gradlew assembleDevDebug
++    - name: Build Standard Debug APK
++      run: ./gradlew assembleStandardDebug
+ 
+     - name: Upload APK Artifact
+       uses: actions/upload-artifact@v4
+       with:
+-        name: bitchord-dev-debug
+-        path: app/build/outputs/apk/dev/debug/*.apk
++        name: bitchord-standard-debug
++        path: app/build/outputs/apk/standard/debug/*.apk
+ 
+   build-prod-release:
+     if: github.ref == 'refs/heads/main'
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 9335dca..2f8b706 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -190,6 +190,17 @@ kotlin {
+ 
+ 
+ 
++// Only the standard flavor is built. The other flavors stay declared, but their
++// variants are switched off, so a plain `./gradlew assemble` (or `build`) no
++// longer compiles QQ Music, KuGou, dev or noInternet.
++androidComponents {
++    beforeVariants { variant ->
++        if (variant.flavorName != "standard") {
++            variant.enable = false
++        }
++    }
++}
++
+ dependencies {
+     // ---- Compose (Material 3) ----
+     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")

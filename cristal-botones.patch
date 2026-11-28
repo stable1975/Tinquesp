@@ -1,0 +1,397 @@
+diff --git a/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/ArtistHeroPage.kt b/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/ArtistHeroPage.kt
+index 567bf30..ad690ed 100644
+--- a/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/ArtistHeroPage.kt
++++ b/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/ArtistHeroPage.kt
+@@ -78,6 +78,10 @@ import com.music.bitchord.feature.library.data.LibraryEntryType
+ import com.music.bitchord.feature.library.data.albumKey
+ import com.music.bitchord.feature.library.data.artistKey
+ import com.music.bitchord.ui.components.PAGE_GUTTER
++import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
++import com.music.bitchord.ui.components.glassContentColor
++import com.music.bitchord.ui.components.isGlassSupported
++import com.music.bitchord.ui.components.lightweightLiquidGlass
+ import com.music.bitchord.ui.components.thumbnailBorder
+ import com.music.bitchord.ui.icons.BitChordIcons
+ import com.music.bitchord.ui.theme.rememberArtworkPaletteOf
+@@ -421,13 +425,17 @@ private fun HeroCircleButton(
+     onClick: () -> Unit,
+     solid: Boolean = false,
+ ) {
++    val glassOn = !solid && LocalLiquidGlassEnabled.current && isGlassSupported()
+     Box(
+         modifier = Modifier
+             .size(size)
+-            .clip(CircleShape)
+-            .background(if (solid) Color.White else Color.White.copy(alpha = 0.14f))
+             .then(
+-                if (solid) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
++                if (solid) {
++                    Modifier.clip(CircleShape).background(Color.White)
++                } else {
++                    // Glass like the tab bar; the glass draws its own edge.
++                    Modifier.lightweightLiquidGlass(shape = CircleShape, fallbackColor = Color.White.copy(alpha = 0.14f))
++                },
+             )
+             .clickable(onClick = onClick),
+         contentAlignment = Alignment.Center,
+@@ -435,7 +443,7 @@ private fun HeroCircleButton(
+         Icon(
+             imageVector = icon,
+             contentDescription = description,
+-            tint = if (solid) Color.Black else Color.White,
++            tint = if (solid) Color.Black else if (glassOn) glassContentColor() else Color.White,
+             modifier = Modifier.size(if (solid) 40.dp else 26.dp),
+         )
+     }
+@@ -513,9 +521,7 @@ private fun LatestAlbumCard(
+     Row(
+         modifier = modifier
+             .fillMaxWidth()
+-            .clip(RoundedCornerShape(32.dp))
+-            .background(container)
+-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(32.dp))
++            .lightweightLiquidGlass(shape = RoundedCornerShape(32.dp), fallbackColor = container)
+             .clickable(onClick = onClick)
+             .padding(14.dp),
+         verticalAlignment = Alignment.CenterVertically,
+@@ -546,11 +552,11 @@ private fun LatestAlbumCard(
+             )
+         }
+         Spacer(Modifier.width(10.dp))
++        val addGlassOn = LocalLiquidGlassEnabled.current && isGlassSupported()
+         Box(
+             modifier = Modifier
+                 .size(48.dp)
+-                .clip(CircleShape)
+-                .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
++                .lightweightLiquidGlass(shape = CircleShape, fallbackColor = Color.White.copy(alpha = 0.14f))
+                 .clickable {
+                     if (inLibrary) {
+                         LibraryEntryStore.remove(LibraryEntryType.ALBUM, key)
+@@ -567,7 +573,7 @@ private fun LatestAlbumCard(
+                 contentDescription = stringResource(
+                     if (inLibrary) R.string.remove_from_library else R.string.add_to_library,
+                 ),
+-                tint = Color.White,
++                tint = if (addGlassOn) glassContentColor() else Color.White,
+             )
+         }
+     }
+diff --git a/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/DrillDownActionRow.kt b/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/DrillDownActionRow.kt
+index 9f3ee34..2646f66 100644
+--- a/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/DrillDownActionRow.kt
++++ b/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/DrillDownActionRow.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.feature.localmusic.ui.components
+ 
++import android.widget.Toast
+ import androidx.compose.animation.core.Animatable
+ import androidx.compose.animation.core.Spring
+ import androidx.compose.animation.core.animateDpAsState
+@@ -24,6 +25,8 @@ import androidx.compose.foundation.layout.width
+ import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.rounded.LibraryAdd
++import androidx.compose.material.icons.rounded.LibraryAddCheck
+ import androidx.compose.material.icons.rounded.MoreHoriz
+ import androidx.compose.material.icons.rounded.OpenWith
+ import androidx.compose.material3.Icon
+@@ -32,6 +35,7 @@ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.getValue
++import androidx.compose.runtime.compositionLocalOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+@@ -41,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.geometry.Size
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.luminance
++import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.semantics.contentDescription
+ import androidx.compose.ui.semantics.semantics
+@@ -50,7 +55,17 @@ import androidx.compose.ui.unit.dp
+ import com.music.bitchord.R
+ import com.music.bitchord.data.model.Song
+ import com.music.bitchord.data.settings.LibraryViewType
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import com.music.bitchord.feature.library.data.LibraryEntryStore
++import com.music.bitchord.feature.library.data.LibraryEntryType
++import com.music.bitchord.feature.library.data.albumKey
++import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
+ import com.music.bitchord.ui.components.PAGE_GUTTER
++import com.music.bitchord.ui.components.glassContentColor
++import com.music.bitchord.ui.components.isGlassSupported
++import com.music.bitchord.ui.components.lightweightLiquidGlass
++import com.music.bitchord.ui.haptics.Haptic
++import com.music.bitchord.ui.haptics.rememberHaptics
+ import com.music.bitchord.ui.icons.BitChordIcons
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.launch
+@@ -59,6 +74,13 @@ import kotlinx.coroutines.launch
+ private const val FAST_DAMPING = 0.6f
+ private const val FAST_STIFFNESS = 800f
+ 
++/**
++ * A round button a page adds at the end of the action row — the album page's
++ * "Add to library". Provided around the page rather than passed down through
++ * each of the list's header variants.
++ */
++val LocalDrillDownActionExtra = compositionLocalOf<(@Composable () -> Unit)?> { null }
++
+ private val SIDE_BUTTON = 52.dp
+ private val PLAY_BUTTON = 72.dp
+ 
+@@ -107,6 +129,10 @@ fun DrillDownActionRow(
+     val ink = if (darkPage) Color.White else Color.Black
+     val circle = ink.copy(alpha = 0.14f)
+     val circleBorder = ink.copy(alpha = 0.28f)
++    // The round side buttons are Glass, like the tab bar, so their glyphs take
++    // the glass's own ink rather than the page's.
++    val glassOn = LocalLiquidGlassEnabled.current && isGlassSupported()
++    val sideInk = if (glassOn) glassContentColor() else ink
+ 
+     // One element (row and the gap under it), so a grid, which overlays an
+     // item's separate pieces instead of stacking them, keeps the gap too.
+@@ -125,22 +151,22 @@ fun DrillDownActionRow(
+                 if (onViewTypeToggle != null && viewType != null) {
+                     val grid = viewType == LibraryViewType.GRID
+                     CircleButton(
+-                        size = SIDE_BUTTON, container = circle, border = circleBorder,
++                        size = SIDE_BUTTON, container = circle, border = circleBorder, glass = true,
+                         label = stringResource(if (grid) R.string.switch_to_list_view else R.string.switch_to_grid_view),
+                         onClick = onViewTypeToggle,
+                     ) {
+-                        ViewTypeMorphIcon(grid = grid, color = ink, modifier = Modifier.size(22.dp), state = viewMorph)
++                        ViewTypeMorphIcon(grid = grid, color = sideInk, modifier = Modifier.size(22.dp), state = viewMorph)
+                     }
+                 }
+                 CircleButton(
+-                    size = SIDE_BUTTON, container = circle, border = circleBorder,
++                    size = SIDE_BUTTON, container = circle, border = circleBorder, glass = true,
+                     label = stringResource(R.string.shuffle),
+                     onClick = { if (songs.isNotEmpty()) onShuffle(songs) },
+                 ) {
+                     Icon(
+                         com.music.bitchord.ui.icons.PlayerControlIcons.Shuffle,
+                         contentDescription = null,
+-                        tint = ink,
++                        tint = sideInk,
+                         modifier = Modifier.size(24.dp),
+                     )
+                 }
+@@ -164,33 +190,40 @@ fun DrillDownActionRow(
+                         size = SIDE_BUTTON,
+                         container = if (reorderEnabled) MaterialTheme.colorScheme.primaryContainer else circle,
+                         border = if (reorderEnabled) null else circleBorder,
++                        glass = !reorderEnabled,
+                         label = stringResource(R.string.toggle_playlist_reorder),
+                         onClick = onReorderToggle,
+                     ) {
+                         Icon(
+                             Icons.Rounded.OpenWith,
+                             contentDescription = null,
+-                            tint = if (reorderEnabled) MaterialTheme.colorScheme.onPrimaryContainer else ink,
++                            tint = if (reorderEnabled) MaterialTheme.colorScheme.onPrimaryContainer else sideInk,
+                             modifier = Modifier.size(22.dp),
+                         )
+                     }
+                 }
+                 if (onMore != null) {
+                     CircleButton(
+-                        size = SIDE_BUTTON, container = circle, border = circleBorder,
++                        size = SIDE_BUTTON, container = circle, border = circleBorder, glass = true,
+                         label = stringResource(R.string.more),
+                         onClick = onMore,
+                     ) {
+-                        Icon(Icons.Rounded.MoreHoriz, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
++                        Icon(Icons.Rounded.MoreHoriz, contentDescription = null, tint = sideInk, modifier = Modifier.size(24.dp))
+                     }
+                 }
++                LocalDrillDownActionExtra.current?.invoke()
+             }
+         }
+         Spacer(Modifier.height(4.dp))
+     }
+ }
+ 
+-/** One round button of [DrillDownActionRow]. */
++/**
++ * One round button of [DrillDownActionRow]. With [glass] it is lightweight
++ * Liquid Glass (the same tint, highlight and hairline as the bars), falling back
++ * to [container] when glass is off; the glass draws its own edge, so [border]
++ * only applies to the plain button.
++ */
+ @Composable
+ private fun CircleButton(
+     size: Dp,
+@@ -198,14 +231,22 @@ private fun CircleButton(
+     border: Color?,
+     label: String,
+     onClick: () -> Unit,
++    glass: Boolean = false,
+     content: @Composable () -> Unit,
+ ) {
+     Box(
+         modifier = Modifier
+             .size(size)
+-            .clip(CircleShape)
+-            .background(container, CircleShape)
+-            .then(if (border != null) Modifier.border(1.dp, border, CircleShape) else Modifier)
++            .then(
++                if (glass) {
++                    Modifier.lightweightLiquidGlass(shape = CircleShape, fallbackColor = container)
++                } else {
++                    Modifier
++                        .clip(CircleShape)
++                        .background(container, CircleShape)
++                        .then(if (border != null) Modifier.border(1.dp, border, CircleShape) else Modifier)
++                },
++            )
+             .clickable(onClick = onClick)
+             .semantics { contentDescription = label },
+         contentAlignment = Alignment.Center,
+@@ -271,3 +312,50 @@ private val LIST_RECTS = listOf(
+     floatArrayOf(0f, 13f, 8f, 8f, 2.5f),
+     floatArrayOf(11f, 15.3f, 11f, 3.4f, 1.7f),
+ )
++
++/**
++ * The album page's "Add to library" as one more round Glass button in the
++ * action row: a toggle that reads as added once the album is in, and says what
++ * it did with a toast.
++ */
++@Composable
++fun LibraryAddCircleButton(
++    title: String,
++    artist: String?,
++    artworkUrl: String?,
++) {
++    val context = LocalContext.current
++    val haptics = rememberHaptics()
++    val entries by LibraryEntryStore.entries.collectAsStateWithLifecycle()
++    val key = albumKey(title, artist)
++    val inLibrary = remember(entries, key) {
++        entries.any { it.type == LibraryEntryType.ALBUM && it.key == key }
++    }
++    val page = MaterialTheme.colorScheme.background
++    val ink = if (page.luminance() < 0.5f) Color.White else Color.Black
++    val glassOn = LocalLiquidGlassEnabled.current && isGlassSupported()
++    CircleButton(
++        size = SIDE_BUTTON,
++        container = ink.copy(alpha = 0.14f),
++        border = ink.copy(alpha = 0.28f),
++        glass = true,
++        label = stringResource(if (inLibrary) R.string.remove_from_library else R.string.add_to_library),
++        onClick = {
++            haptics.play(Haptic.Select)
++            if (inLibrary) {
++                LibraryEntryStore.remove(LibraryEntryType.ALBUM, key)
++                Toast.makeText(context, R.string.removed_from_library, Toast.LENGTH_SHORT).show()
++            } else {
++                LibraryEntryStore.addAlbum(title, artist, artworkUrl)
++                Toast.makeText(context, R.string.added_to_library, Toast.LENGTH_SHORT).show()
++            }
++        },
++    ) {
++        Icon(
++            imageVector = if (inLibrary) Icons.Rounded.LibraryAddCheck else Icons.Rounded.LibraryAdd,
++            contentDescription = null,
++            tint = if (glassOn) glassContentColor() else ink,
++            modifier = Modifier.size(24.dp),
++        )
++    }
++}
+diff --git a/app/src/main/java/com/music/bitchord/feature/localsearch/ui/LocalSearchScreen.kt b/app/src/main/java/com/music/bitchord/feature/localsearch/ui/LocalSearchScreen.kt
+index dbcc18b..5e80587 100644
+--- a/app/src/main/java/com/music/bitchord/feature/localsearch/ui/LocalSearchScreen.kt
++++ b/app/src/main/java/com/music/bitchord/feature/localsearch/ui/LocalSearchScreen.kt
+@@ -289,16 +289,8 @@ fun LocalSearchScreen(
+                 // Albums and artists opened from search get "Add to Library"
+                 // too, the same as from the Albums and Artists tabs.
+                 val libraryChip: (@androidx.compose.runtime.Composable () -> Unit)? = when {
+-                    isDrillDownAlbum -> {
+-                        {
+-                            com.music.bitchord.feature.library.ui.components.LibraryAddChip(
+-                                type = com.music.bitchord.feature.library.data.LibraryEntryType.ALBUM,
+-                                title = drillDownLabel.orEmpty(),
+-                                artist = drillDownSongs.firstOrNull()?.let { it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist },
+-                                artworkUrl = drillDownArt ?: drillDownSongs.firstNotNullOfOrNull { it.thumbnailUrl },
+-                            )
+-                        }
+-                    }
++                    // An album's goes in its action row as a round button.
++                    isDrillDownAlbum -> null
+                     isDrillDownArtist -> {
+                         {
+                             com.music.bitchord.feature.library.ui.components.LibraryAddChip(
+@@ -311,8 +303,18 @@ fun LocalSearchScreen(
+                     }
+                     else -> null
+                 }
++                val libraryAction: (@androidx.compose.runtime.Composable () -> Unit)? = if (isDrillDownAlbum) {
++                    {
++                        com.music.bitchord.feature.localmusic.ui.components.LibraryAddCircleButton(
++                            title = drillDownLabel.orEmpty(),
++                            artist = drillDownSongs.firstOrNull()?.let { it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist },
++                            artworkUrl = drillDownArt ?: drillDownSongs.firstNotNullOfOrNull { it.thumbnailUrl },
++                        )
++                    }
++                } else null
+                 androidx.compose.runtime.CompositionLocalProvider(
+                     com.music.bitchord.feature.localmusic.ui.components.LocalDrillDownHeaderExtra provides libraryChip,
++                    com.music.bitchord.feature.localmusic.ui.components.LocalDrillDownActionExtra provides libraryAction,
+                 ) {
+                 DrillDownSongList(
+                 label = drillDownLabel ?: "",
+diff --git a/app/src/main/java/com/music/bitchord/ui/screens/LocalMusicScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/LocalMusicScreen.kt
+index 0646f31..809b892 100644
+--- a/app/src/main/java/com/music/bitchord/ui/screens/LocalMusicScreen.kt
++++ b/app/src/main/java/com/music/bitchord/ui/screens/LocalMusicScreen.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.screens
+ 
++import com.music.bitchord.ui.components.lightweightLiquidGlass
+ import com.music.bitchord.ui.components.GlassDropdownMenu
+ import com.music.bitchord.ui.components.SelectionDeleteEffect
+ import com.music.bitchord.ui.components.SelectionScopeEffect
+@@ -958,10 +959,9 @@ fun LocalMusicScreen(
+                                     )
+                                 }
+                                 else -> androidx.compose.runtime.CompositionLocalProvider(
+-                                    com.music.bitchord.feature.localmusic.ui.components.LocalDrillDownHeaderExtra provides if (isAlbumPage) {
++                                    com.music.bitchord.feature.localmusic.ui.components.LocalDrillDownActionExtra provides if (isAlbumPage) {
+                                         {
+-                                            com.music.bitchord.feature.library.ui.components.LibraryAddChip(
+-                                                type = com.music.bitchord.feature.library.data.LibraryEntryType.ALBUM,
++                                            com.music.bitchord.feature.localmusic.ui.components.LibraryAddCircleButton(
+                                                 title = key.label,
+                                                 artist = key.songs.firstOrNull()?.let { it.albumArtist?.takeIf(String::isNotBlank) ?: it.artist },
+                                                 artworkUrl = key.art ?: key.songs.firstNotNullOfOrNull { it.thumbnailUrl },
+@@ -1620,19 +1620,19 @@ private fun SongsTab(
+ /** Round glass button that plays the whole list shuffled. */
+ @Composable
+ private fun FloatingShuffleButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
++    val glassOn = com.music.bitchord.ui.components.LocalLiquidGlassEnabled.current &&
++        com.music.bitchord.ui.components.isGlassSupported()
+     Box(
+         modifier = modifier
+             .size(56.dp)
+-            .clip(CircleShape)
+-            .background(Color(0xE61C1C1E))
+-            .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
++            .lightweightLiquidGlass(shape = CircleShape, fallbackColor = Color(0xE61C1C1E))
+             .clickable(onClick = onClick),
+         contentAlignment = Alignment.Center,
+     ) {
+         Icon(
+             imageVector = Icons.Rounded.Shuffle,
+             contentDescription = stringResource(R.string.shuffle),
+-            tint = Color.White,
++            tint = if (glassOn) com.music.bitchord.ui.components.glassContentColor() else Color.White,
+             modifier = Modifier.size(26.dp),
+         )
+     }
