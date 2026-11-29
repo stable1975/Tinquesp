@@ -13,4 +13,10 @@ data class ArtistImage(
     val isLarge: Boolean = true,
     /** Whether remote artwork lookup and HTTP(S) fallback URLs are allowed. */
     val allowOnlineLookup: Boolean = true,
+    /**
+     * A portrait the listener picked for this artist (see CustomArtistImageStore).
+     * It wins over everything else, and being part of the model it is also part
+     * of the cache key, so a new pick is never served the old picture.
+     */
+    val customPath: String? = null,
 )

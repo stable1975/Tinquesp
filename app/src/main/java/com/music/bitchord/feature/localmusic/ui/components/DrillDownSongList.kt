@@ -244,9 +244,11 @@ private fun CompactDrillDownHeader(
                     modifier = Modifier.size(64.dp),
                 )
                 val imageModel: Any? = if (isArtist) {
-                    remember(label, artworkUrl) {
+                    val customPhoto = com.music.bitchord.feature.artistimage.data.CustomArtistImageStore.pathFor(label)
+                    remember(label, artworkUrl, customPhoto) {
                         ArtistImage(
                             name = label,
+                            customPath = customPhoto,
                             fallbackUrl = artworkUrl ?: songs.firstNotNullOfOrNull { it.thumbnailUrl },
                             isLarge = true,
                         )

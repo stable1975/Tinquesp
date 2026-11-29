@@ -197,9 +197,11 @@ private fun ArtistResultRow(
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.size(26.dp),
             )
-            val imageModel = remember(artist.name, artist.thumbnailUrl) {
+            val customPhoto = com.music.bitchord.feature.artistimage.data.CustomArtistImageStore.pathFor(artist.name)
+            val imageModel = remember(artist.name, artist.thumbnailUrl, customPhoto) {
                 ArtistImage(
                     name = artist.name,
+                    customPath = customPhoto,
                     fallbackUrl = artist.thumbnailUrl?.artworkAt(ROW_ART_PX),
                     isLarge = false,
                 )

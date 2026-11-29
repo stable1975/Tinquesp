@@ -63,6 +63,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import com.music.bitchord.feature.artistimage.data.CustomArtistImageStore
+import kotlinx.coroutines.launch
 import coil3.compose.AsyncImage
 import com.music.bitchord.R
 import com.music.bitchord.data.model.CARD_ART_PX
@@ -128,19 +132,79 @@ fun ArtistHeroPage(
     modifier: Modifier = Modifier,
 ) {
     val fallbackArt = remember(songs) { songs.firstNotNullOfOrNull { it.thumbnailUrl } }
-    val artistModel = remember(artist, fallbackArt, allowRemoteArtwork) {
-        ArtistImage(name = artist, fallbackUrl = fallbackArt, isLarge = true, allowOnlineLookup = allowRemoteArtwork)
+    // A portrait the listener picked for this artist, if any (long-press the photo).
+    val customPhoto = CustomArtistImageStore.pathFor(artist)
+    val artistModel = remember(artist, fallbackArt, allowRemoteArtwork, customPhoto) {
+        ArtistImage(
+            name = artist,
+            fallbackUrl = fallbackArt,
+            isLarge = true,
+            allowOnlineLookup = allowRemoteArtwork,
+            customPath = customPhoto,
+        )
     }
     // The page takes its colours from the portrait it actually shows (not from
     // an album sleeve), so every artist gets a tint that matches their own photo.
     val palette = rememberArtworkPaletteOf(
-        key = "artist-hero::${artist.trim().lowercase()}|${fallbackArt.orEmpty()}|$allowRemoteArtwork",
+        key = "artist-hero::${artist.trim().lowercase()}|${fallbackArt.orEmpty()}|$allowRemoteArtwork|${customPhoto.orEmpty()}",
         model = artistModel,
         tintFromTone = true,
     )
     // The app bar floats over the portrait in the artwork's colour, as it does
     // on an album page.
     LaunchedEffect(palette.background) { onArtworkPaletteChanged?.invoke(palette) }
+
+    // Long-press the portrait to pick one of your own, or to go back to the
+    // original. The picture is copied into the app, so it stays put.
+    val photoContext = androidx.compose.ui.platform.LocalContext.current
+    val photoScope = androidx.compose.runtime.rememberCoroutineScope()
+    val photoHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var photoMenuOpen by remember { mutableStateOf(false) }
+    val photoPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            photoScope.launch {
+                if (!CustomArtistImageStore.set(artist, uri)) {
+                    android.widget.Toast.makeText(
+                        photoContext,
+                        R.string.artist_photo_error,
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }
+    }
+    if (photoMenuOpen) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { photoMenuOpen = false },
+            title = { Text(artist) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        photoMenuOpen = false
+                        photoPicker.launch(
+                            androidx.activity.result.PickVisualMediaRequest(
+                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+                            ),
+                        )
+                    },
+                ) { Text(stringResource(R.string.artist_photo_change)) }
+            },
+            dismissButton = if (customPhoto != null) {
+                {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            photoMenuOpen = false
+                            CustomArtistImageStore.clear(artist)
+                        },
+                    ) { Text(stringResource(R.string.artist_photo_reset)) }
+                }
+            } else {
+                null
+            },
+        )
+    }
     DisposableEffect(Unit) { onDispose { onArtworkPaletteChanged?.invoke(null) } }
 
     val heat by HeatStore.info.collectAsStateWithLifecycle()
@@ -188,7 +252,21 @@ fun ArtistHeroPage(
         ) {
             // ── Portrait + name ─────────────────────────────────────────
             item(key = "hero") {
-                Box(Modifier.fillMaxWidth().height(heroHeight)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(heroHeight)
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onLongPress = {
+                                    photoHaptics.performHapticFeedback(
+                                        androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress,
+                                    )
+                                    photoMenuOpen = true
+                                },
+                            )
+                        },
+                ) {
                     AsyncImage(
                         model = artistModel,
                         contentDescription = null,

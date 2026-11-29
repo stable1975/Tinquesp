@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="artist_photo_change">Change photo</string>
+    <string name="artist_photo_reset">Use the original photo</string>
+    <string name="artist_photo_error">Couldn\'t use that image</string>
+</resources>

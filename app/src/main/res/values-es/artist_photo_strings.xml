@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artist_photo_change">Cambiar foto</string>
+    <string name="artist_photo_reset">Usar la foto original</string>
+    <string name="artist_photo_error">No se pudo usar esa imagen</string>
+</resources>

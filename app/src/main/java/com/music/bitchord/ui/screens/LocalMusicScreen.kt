@@ -1834,9 +1834,11 @@ private fun ArtistRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(26.dp),
             )
-            val imageModel = remember(name, thumbnailUrl, allowRemoteArtwork) {
+            val customPhoto = com.music.bitchord.feature.artistimage.data.CustomArtistImageStore.pathFor(name)
+            val imageModel = remember(name, thumbnailUrl, allowRemoteArtwork, customPhoto) {
                 ArtistImage(
                     name = name,
+                    customPath = customPhoto,
                     fallbackUrl = thumbnailUrl?.artworkAt(ROW_ART_PX),
                     isLarge = false,
                     allowOnlineLookup = allowRemoteArtwork,
@@ -1917,9 +1919,11 @@ private fun ArtistGridCard(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(44.dp),
             )
-            val imageModel = remember(name, thumbnailUrl, allowRemoteArtwork) {
+            val customPhoto = com.music.bitchord.feature.artistimage.data.CustomArtistImageStore.pathFor(name)
+            val imageModel = remember(name, thumbnailUrl, allowRemoteArtwork, customPhoto) {
                 ArtistImage(
                     name = name,
+                    customPath = customPhoto,
                     fallbackUrl = thumbnailUrl?.artworkAt(CARD_ART_PX),
                     isLarge = false,
                     allowOnlineLookup = allowRemoteArtwork,

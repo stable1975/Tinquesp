@@ -44,6 +44,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
         // Load network and playback preferences before asynchronous session
         // restoration can make a request.
         AppSettings.init(this)
+        com.music.bitchord.feature.artistimage.data.CustomArtistImageStore.init(this)
         // PlaybackService shares this process, so seeding the cookie here means
         // stream resolution is authenticated from the first play onwards.
         authStore = AuthStore(this)

@@ -18,7 +18,11 @@ class ArtistImageFetcher(
 ) : Fetcher {
 
     override suspend fun fetch(): FetchResult? {
-        val deezerUrl = if (image.allowOnlineLookup) {
+        // A portrait the listener picked beats the online photo and the album art.
+        val customUrl = image.customPath
+            ?.takeIf { java.io.File(it).exists() }
+            ?.let { android.net.Uri.fromFile(java.io.File(it)).toString() }
+        val deezerUrl = if (customUrl == null && image.allowOnlineLookup) {
             DeezerArtistService.getArtistImageUrl(image.name, image.isLarge)
         } else {
             null
@@ -30,7 +34,7 @@ class ArtistImageFetcher(
             image.allowOnlineLookup ||
                 (!it.startsWith("http://", ignoreCase = true) && !it.startsWith("https://", ignoreCase = true))
         }
-        val target = deezerUrl ?: fallbackUrl
+        val target = customUrl ?: deezerUrl ?: fallbackUrl
 
         if (!target.isNullOrBlank()) {
             val mapped = loader.components.map(target, options)
