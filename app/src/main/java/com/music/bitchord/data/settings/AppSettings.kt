@@ -21,6 +21,15 @@ import java.util.UUID
 /** Maximum blur radius for the player-only artwork backdrop, in dp. */
 const val MAX_PLAYER_ARTWORK_BLUR_DP = 128f
 
+/**
+ * How much of the full-bleed player artwork's height dissolves into the
+ * backdrop below it, as a share of that height. Higher starts the gradient
+ * further up the artwork and softens the join; lower lets more of it stay sharp.
+ */
+const val DEFAULT_PLAYER_ARTWORK_FADE = 0.42f
+const val MIN_PLAYER_ARTWORK_FADE = 0.20f
+const val MAX_PLAYER_ARTWORK_FADE = 0.80f
+
 /** Liquid Glass frosted glass default, minimum, and maximum blur radius in dp. */
 const val DEFAULT_LIQUID_GLASS_BLUR_DP = 8f
 const val MIN_LIQUID_GLASS_BLUR_DP = 2f
@@ -687,6 +696,8 @@ object AppSettings {
     val audioCutterEnabled = MutableStateFlow(false)
     /** Player backdrop blur in dp; zero draws sampled colours sharply. */
     val artworkBackdropBlurDp = MutableStateFlow(32f)
+    /** See [DEFAULT_PLAYER_ARTWORK_FADE]. */
+    val playerArtworkFadeFraction = MutableStateFlow(DEFAULT_PLAYER_ARTWORK_FADE)
     val persistentLocalArtwork = MutableStateFlow(false)
 
     /** Blurs unfocused lyric lines, keeping the active line sharp. */
@@ -1327,6 +1338,8 @@ object AppSettings {
         audioCutterEnabled.value = prefs.getBoolean(KEY_AUDIO_CUTTER_ENABLED, false)
         artworkBackdropBlurDp.value = prefs.getFloat(KEY_ARTWORK_BACKDROP_BLUR_DP, 32f)
             .coerceIn(0f, MAX_PLAYER_ARTWORK_BLUR_DP)
+        playerArtworkFadeFraction.value = prefs.getFloat(KEY_PLAYER_ARTWORK_FADE, DEFAULT_PLAYER_ARTWORK_FADE)
+            .coerceIn(MIN_PLAYER_ARTWORK_FADE, MAX_PLAYER_ARTWORK_FADE)
         persistentLocalArtwork.value = prefs.getBoolean(KEY_PERSISTENT_LOCAL_ARTWORK, false)
         lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
         hideLyricsStatusText.value = prefs.getBoolean(KEY_HIDE_LYRICS_STATUS_TEXT, false)
@@ -2249,6 +2262,12 @@ object AppSettings {
     fun setAudioCutterEnabled(value: Boolean) {
         audioCutterEnabled.value = value
         prefs.edit().putBoolean(KEY_AUDIO_CUTTER_ENABLED, value).apply()
+    }
+
+    fun setPlayerArtworkFadeFraction(value: Float) {
+        val normalized = value.coerceIn(MIN_PLAYER_ARTWORK_FADE, MAX_PLAYER_ARTWORK_FADE)
+        playerArtworkFadeFraction.value = normalized
+        prefs.edit().putFloat(KEY_PLAYER_ARTWORK_FADE, normalized).apply()
     }
 
     fun setArtworkBackdropBlurDp(value: Float) {
@@ -3591,6 +3610,7 @@ object AppSettings {
     private const val KEY_HIDDEN_PLAYER_DETAILS_ACTIONS = "hidden_player_details_actions"
     private const val KEY_AUDIO_CUTTER_ENABLED = "audio_cutter_enabled"
     private const val KEY_ARTWORK_BACKDROP_BLUR_DP = "artwork_backdrop_blur_dp"
+    private const val KEY_PLAYER_ARTWORK_FADE = "player_artwork_fade"
     private const val KEY_PERSISTENT_LOCAL_ARTWORK = "persistent_local_artwork"
     private const val KEY_LYRICS_BLUR = "lyrics_blur"
     private const val KEY_HIDE_LYRICS_STATUS_TEXT = "hide_lyrics_status_text"

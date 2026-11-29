@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_artwork_fade">Altura del degradado del reproductor</string>
+    <string name="player_artwork_fade_subtitle">Hasta dónde sube el degradado sobre la carátula. Súbelo para suavizar el corte donde termina la carátula; bájalo para mantener más carátula nítida.</string>
+    <string name="player_artwork_fade_value">%1$d%%</string>
+</resources>

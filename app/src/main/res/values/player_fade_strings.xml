@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="player_artwork_fade">Player gradient height</string>
+    <string name="player_artwork_fade_subtitle">How far up the artwork the gradient starts. Raise it to soften the line where the artwork ends; lower it to keep more of the artwork sharp.</string>
+    <string name="player_artwork_fade_value">%1$d%%</string>
+</resources>

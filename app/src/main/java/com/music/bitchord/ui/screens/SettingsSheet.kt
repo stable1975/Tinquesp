@@ -207,6 +207,8 @@ import com.music.bitchord.data.settings.LocalLibraryTab
 import com.music.bitchord.data.settings.LauncherIcon
 import com.music.bitchord.data.settings.SeekButtonMode
 import com.music.bitchord.data.settings.MAX_PLAYER_ARTWORK_BLUR_DP
+import com.music.bitchord.data.settings.MAX_PLAYER_ARTWORK_FADE
+import com.music.bitchord.data.settings.MIN_PLAYER_ARTWORK_FADE
 import com.music.bitchord.data.settings.MainNavigationTab
 import com.music.bitchord.data.settings.PlayerControl
 import com.music.bitchord.data.settings.PlayerQuickAction
@@ -430,6 +432,7 @@ fun SettingsScreen(
     val hiddenPlayerDetailsActions by AppSettings.hiddenPlayerDetailsActions.collectAsStateWithLifecycle()
     val audioCutterEnabled by AppSettings.audioCutterEnabled.collectAsStateWithLifecycle()
     val artworkBackdropBlurDp by AppSettings.artworkBackdropBlurDp.collectAsStateWithLifecycle()
+    val playerArtworkFade by AppSettings.playerArtworkFadeFraction.collectAsStateWithLifecycle()
     val keepScreenOn by AppSettings.keepScreenOn.collectAsStateWithLifecycle()
     val keepScreenOnDuringLyrics by AppSettings.keepScreenOnDuringLyrics.collectAsStateWithLifecycle()
     val showStatusBar by AppSettings.showStatusBar.collectAsStateWithLifecycle()
@@ -588,6 +591,17 @@ fun SettingsScreen(
             sliderValueRange = 0f..MAX_PLAYER_ARTWORK_BLUR_DP,
             sliderSteps = 31,
             onSliderValueChange = AppSettings::setArtworkBackdropBlurDp,
+            activate = {},
+        ),
+        SettingsSearchEntry(
+            title = stringResource(R.string.player_artwork_fade),
+            subtitle = stringResource(R.string.player_artwork_fade_subtitle),
+            keywords = listOf("artwork", "gradient", "fade", "seam", "degradado", "carátula", "corte"),
+            valueLabel = stringResource(R.string.player_artwork_fade_value, (playerArtworkFade * 100).roundToInt()),
+            sliderValue = playerArtworkFade,
+            sliderValueRange = MIN_PLAYER_ARTWORK_FADE..MAX_PLAYER_ARTWORK_FADE,
+            sliderSteps = 59,
+            onSliderValueChange = AppSettings::setPlayerArtworkFadeFraction,
             activate = {},
         ),
         SettingsSearchEntry(stringResource(R.string.offline_mode), stringResource(R.string.offline_mode_subtitle), listOf("offline", "オフライン", "通信"), offlineMode) { AppSettings.setOfflineMode(!offlineMode) },
@@ -2283,6 +2297,20 @@ fun SettingsScreen(
                 onValueChange = AppSettings::setArtworkBackdropBlurDp,
                 valueRange = 0f..MAX_PLAYER_ARTWORK_BLUR_DP,
                 steps = 31,
+                modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+            )
+            RowDivider()
+            SettingsRow(
+                icon = Icons.Rounded.BlurOn,
+                title = stringResource(R.string.player_artwork_fade),
+                subtitle = stringResource(R.string.player_artwork_fade_subtitle),
+                value = stringResource(R.string.player_artwork_fade_value, (playerArtworkFade * 100).roundToInt()),
+            )
+            Slider(
+                value = playerArtworkFade,
+                onValueChange = AppSettings::setPlayerArtworkFadeFraction,
+                valueRange = MIN_PLAYER_ARTWORK_FADE..MAX_PLAYER_ARTWORK_FADE,
+                steps = 59,
                 modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
             )
             RowDivider()

@@ -407,6 +407,7 @@ private val ART_BOX_TOP_PAD = 8.dp
  * short enough to still be reading as artwork where it ends reads as a picture
  * that was cut off rather than one that ran out.
  */
+@Suppress("unused") // The default; the live value is a setting, see AppSettings.playerArtworkFadeFraction.
 private const val HERO_FADE_FRACTION = 0.42f
 
 /** The tallest a two-column banner gets, as a multiple of the column's width. */
@@ -1219,6 +1220,8 @@ fun NowPlayingScreen(
     val centerPlayerTrackInfo by AppSettings.centerPlayerTrackInfo.collectAsStateWithLifecycle()
     val playerDetailsVerticalMenu by AppSettings.playerDetailsVerticalMenu.collectAsStateWithLifecycle()
     val artworkBackdropBlurDp by AppSettings.artworkBackdropBlurDp.collectAsStateWithLifecycle()
+    // How tall the artwork's dissolve into the backdrop is (a setting).
+    val heroFadeFraction by AppSettings.playerArtworkFadeFraction.collectAsStateWithLifecycle()
     val useLibraryIconForPlaylistControl by AppSettings.useLibraryIconForPlaylistControl.collectAsStateWithLifecycle()
     val keepArtworkFullSizeWhenPaused by AppSettings.keepArtworkFullSizeWhenPaused.collectAsStateWithLifecycle()
     val hideVolumeBar by AppSettings.hideVolumeBar.collectAsStateWithLifecycle()
@@ -1951,7 +1954,7 @@ fun NowPlayingScreen(
                             .graphicsLayer {
                                 alpha = (1f - 2f * p).coerceIn(0f, 1f) * (if (docking()) dockFade() else 1f)
                             },
-                        HERO_FADE_FRACTION,
+                        heroFadeFraction,
                         { canvasCover.floatValue = it },
                     )
                 }
@@ -2654,7 +2657,7 @@ fun NowPlayingScreen(
                                 drawRect(
                                     brush = Brush.verticalGradient(
                                         colors = listOf(Color.Black, Color.Black.copy(alpha = 1f - shown)),
-                                        startY = size.height * (1f - HERO_FADE_FRACTION),
+                                        startY = size.height * (1f - heroFadeFraction),
                                         endY = size.height,
                                     ),
                                     blendMode = BlendMode.DstIn,
