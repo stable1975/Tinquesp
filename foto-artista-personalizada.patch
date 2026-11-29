@@ -1,0 +1,393 @@
+diff --git a/app/src/main/java/com/music/bitchord/BitChordApplication.kt b/app/src/main/java/com/music/bitchord/BitChordApplication.kt
+index 40f0042..e875df4 100644
+--- a/app/src/main/java/com/music/bitchord/BitChordApplication.kt
++++ b/app/src/main/java/com/music/bitchord/BitChordApplication.kt
+@@ -44,6 +44,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
+         // Load network and playback preferences before asynchronous session
+         // restoration can make a request.
+         AppSettings.init(this)
++        com.music.bitchord.feature.artistimage.data.CustomArtistImageStore.init(this)
+         // PlaybackService shares this process, so seeding the cookie here means
+         // stream resolution is authenticated from the first play onwards.
+         authStore = AuthStore(this)
+diff --git a/app/src/main/java/com/music/bitchord/feature/artistimage/coil/ArtistImageFetcher.kt b/app/src/main/java/com/music/bitchord/feature/artistimage/coil/ArtistImageFetcher.kt
+index 68d687b..0d54952 100644
+--- a/app/src/main/java/com/music/bitchord/feature/artistimage/coil/ArtistImageFetcher.kt
++++ b/app/src/main/java/com/music/bitchord/feature/artistimage/coil/ArtistImageFetcher.kt
+@@ -18,7 +18,11 @@ class ArtistImageFetcher(
+ ) : Fetcher {
+ 
+     override suspend fun fetch(): FetchResult? {
+-        val deezerUrl = if (image.allowOnlineLookup) {
++        // A portrait the listener picked beats the online photo and the album art.
++        val customUrl = image.customPath
++            ?.takeIf { java.io.File(it).exists() }
++            ?.let { android.net.Uri.fromFile(java.io.File(it)).toString() }
++        val deezerUrl = if (customUrl == null && image.allowOnlineLookup) {
+             DeezerArtistService.getArtistImageUrl(image.name, image.isLarge)
+         } else {
+             null
+@@ -30,7 +34,7 @@ class ArtistImageFetcher(
+             image.allowOnlineLookup ||
+                 (!it.startsWith("http://", ignoreCase = true) && !it.startsWith("https://", ignoreCase = true))
+         }
+-        val target = deezerUrl ?: fallbackUrl
++        val target = customUrl ?: deezerUrl ?: fallbackUrl
+ 
+         if (!target.isNullOrBlank()) {
+             val mapped = loader.components.map(target, options)
+diff --git a/app/src/main/java/com/music/bitchord/feature/artistimage/coil/ArtistImageKeyer.kt b/app/src/main/java/com/music/bitchord/feature/artistimage/coil/ArtistImageKeyer.kt
+index 96a1ce8..f064e6a 100644
+--- a/app/src/main/java/com/music/bitchord/feature/artistimage/coil/ArtistImageKeyer.kt
++++ b/app/src/main/java/com/music/bitchord/feature/artistimage/coil/ArtistImageKeyer.kt
+@@ -10,6 +10,6 @@ import com.music.bitchord.feature.artistimage.model.ArtistImage
+ class ArtistImageKeyer : Keyer<ArtistImage> {
+     override fun key(data: ArtistImage, options: Options): String {
+         val normalizedName = data.name.trim().lowercase()
+-        return "artist::name=$normalizedName|large=${data.isLarge}|online=${data.allowOnlineLookup}|fallback=${data.fallbackUrl.orEmpty()}"
++        return "artist::name=$normalizedName|large=${data.isLarge}|online=${data.allowOnlineLookup}|fallback=${data.fallbackUrl.orEmpty()}|custom=${data.customPath.orEmpty()}"
+     }
+ }
+diff --git a/app/src/main/java/com/music/bitchord/feature/artistimage/data/CustomArtistImageStore.kt b/app/src/main/java/com/music/bitchord/feature/artistimage/data/CustomArtistImageStore.kt
+new file mode 100644
+index 0000000..acdbcb4
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/feature/artistimage/data/CustomArtistImageStore.kt
+@@ -0,0 +1,113 @@
++package com.music.bitchord.feature.artistimage.data
++
++import android.content.Context
++import android.graphics.Bitmap
++import android.graphics.BitmapFactory
++import android.graphics.ImageDecoder
++import android.net.Uri
++import android.os.Build
++import androidx.compose.runtime.mutableStateOf
++import java.io.File
++import java.io.FileOutputStream
++import kotlin.math.max
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
++
++/**
++ * The portraits the listener picked for artists themselves, which win over the
++ * online photo and the album-art fallback wherever that artist is drawn.
++ *
++ * A picked picture is copied into the app's own storage (downscaled, as JPEG)
++ * rather than kept as a gallery URI, so it survives the gallery moving it and
++ * the permission lapsing. Each pick gets a fresh file name, so the path itself
++ * says when the picture changed and the image caches never serve a stale one.
++ *
++ * The paths are Compose state: a screen that reads [pathFor] while composing is
++ * recomposed when a picture is set or cleared.
++ */
++object CustomArtistImageStore {
++    private const val DIR = "artist_images"
++    private const val PREFS = "custom_artist_images"
++
++    /** The longest edge kept, plenty for the hero portrait and far below a camera's. */
++    private const val MAX_EDGE = 1600
++    private const val JPEG_QUALITY = 92
++
++    private var appContext: Context? = null
++    private val paths = mutableStateOf<Map<String, String>>(emptyMap())
++
++    /** Reads what was saved before; call once at app start. */
++    fun init(context: Context) {
++        val app = context.applicationContext
++        appContext = app
++        val saved = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
++        paths.value = buildMap {
++            for ((key, value) in saved) {
++                val path = value as? String ?: continue
++                if (File(path).exists()) put(key, path)
++            }
++        }
++    }
++
++    /** The saved picture for [artist], or null if there is none. */
++    fun pathFor(artist: String): String? = paths.value[keyOf(artist)]
++
++    /**
++     * Saves the picture at [uri] as [artist]'s portrait. False if it could not
++     * be read as an image; the previous portrait, if any, is then left alone.
++     */
++    suspend fun set(artist: String, uri: Uri): Boolean = withContext(Dispatchers.IO) {
++        val context = appContext ?: return@withContext false
++        runCatching {
++            val bitmap = decode(context, uri) ?: return@runCatching false
++            val key = keyOf(artist)
++            val dir = File(context.filesDir, DIR).apply { mkdirs() }
++            val target = File(dir, "${key.hashCode().toUInt()}_${System.currentTimeMillis()}.jpg")
++            FileOutputStream(target).use { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
++            bitmap.recycle()
++            replace(context, key, target.absolutePath)
++            true
++        }.getOrDefault(false)
++    }
++
++    /** Back to the online / album-art portrait; removes the saved copy. */
++    fun clear(artist: String) {
++        val context = appContext ?: return
++        replace(context, keyOf(artist), null)
++    }
++
++    private fun replace(context: Context, key: String, newPath: String?) {
++        val old = paths.value[key]
++        if (old != null && old != newPath) File(old).delete()
++        paths.value = if (newPath != null) paths.value + (key to newPath) else paths.value - key
++        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
++            if (newPath != null) putString(key, newPath) else remove(key)
++        }.apply()
++    }
++
++    private fun keyOf(artist: String) = artist.trim().lowercase()
++
++    private fun decode(context: Context, uri: Uri): Bitmap? {
++        val resolver = context.contentResolver
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
++            // Applies the photo's rotation, which the plain decoder does not.
++            return ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
++                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
++                val longest = max(info.size.width, info.size.height)
++                if (longest > MAX_EDGE) {
++                    val scale = MAX_EDGE.toFloat() / longest
++                    decoder.setTargetSize(
++                        (info.size.width * scale).toInt().coerceAtLeast(1),
++                        (info.size.height * scale).toInt().coerceAtLeast(1),
++                    )
++                }
++            }
++        }
++        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
++        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
++        var sample = 1
++        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_EDGE) sample *= 2
++        val options = BitmapFactory.Options().apply { inSampleSize = sample }
++        return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
++    }
++}
+diff --git a/app/src/main/java/com/music/bitchord/feature/artistimage/model/ArtistImage.kt b/app/src/main/java/com/music/bitchord/feature/artistimage/model/ArtistImage.kt
+index 5a0058b..f3bd071 100644
+--- a/app/src/main/java/com/music/bitchord/feature/artistimage/model/ArtistImage.kt
++++ b/app/src/main/java/com/music/bitchord/feature/artistimage/model/ArtistImage.kt
+@@ -13,4 +13,10 @@ data class ArtistImage(
+     val isLarge: Boolean = true,
+     /** Whether remote artwork lookup and HTTP(S) fallback URLs are allowed. */
+     val allowOnlineLookup: Boolean = true,
++    /**
++     * A portrait the listener picked for this artist (see CustomArtistImageStore).
++     * It wins over everything else, and being part of the model it is also part
++     * of the cache key, so a new pick is never served the old picture.
++     */
++    val customPath: String? = null,
+ )
+diff --git a/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/ArtistHeroPage.kt b/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/ArtistHeroPage.kt
+index 22f4dab..31e1c48 100644
+--- a/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/ArtistHeroPage.kt
++++ b/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/ArtistHeroPage.kt
+@@ -63,6 +63,10 @@ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import androidx.compose.foundation.gestures.detectTapGestures
++import androidx.compose.ui.input.pointer.pointerInput
++import com.music.bitchord.feature.artistimage.data.CustomArtistImageStore
++import kotlinx.coroutines.launch
+ import coil3.compose.AsyncImage
+ import com.music.bitchord.R
+ import com.music.bitchord.data.model.CARD_ART_PX
+@@ -128,19 +132,79 @@ fun ArtistHeroPage(
+     modifier: Modifier = Modifier,
+ ) {
+     val fallbackArt = remember(songs) { songs.firstNotNullOfOrNull { it.thumbnailUrl } }
+-    val artistModel = remember(artist, fallbackArt, allowRemoteArtwork) {
+-        ArtistImage(name = artist, fallbackUrl = fallbackArt, isLarge = true, allowOnlineLookup = allowRemoteArtwork)
++    // A portrait the listener picked for this artist, if any (long-press the photo).
++    val customPhoto = CustomArtistImageStore.pathFor(artist)
++    val artistModel = remember(artist, fallbackArt, allowRemoteArtwork, customPhoto) {
++        ArtistImage(
++            name = artist,
++            fallbackUrl = fallbackArt,
++            isLarge = true,
++            allowOnlineLookup = allowRemoteArtwork,
++            customPath = customPhoto,
++        )
+     }
+     // The page takes its colours from the portrait it actually shows (not from
+     // an album sleeve), so every artist gets a tint that matches their own photo.
+     val palette = rememberArtworkPaletteOf(
+-        key = "artist-hero::${artist.trim().lowercase()}|${fallbackArt.orEmpty()}|$allowRemoteArtwork",
++        key = "artist-hero::${artist.trim().lowercase()}|${fallbackArt.orEmpty()}|$allowRemoteArtwork|${customPhoto.orEmpty()}",
+         model = artistModel,
+         tintFromTone = true,
+     )
+     // The app bar floats over the portrait in the artwork's colour, as it does
+     // on an album page.
+     LaunchedEffect(palette.background) { onArtworkPaletteChanged?.invoke(palette) }
++
++    // Long-press the portrait to pick one of your own, or to go back to the
++    // original. The picture is copied into the app, so it stays put.
++    val photoContext = androidx.compose.ui.platform.LocalContext.current
++    val photoScope = androidx.compose.runtime.rememberCoroutineScope()
++    val photoHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
++    var photoMenuOpen by remember { mutableStateOf(false) }
++    val photoPicker = androidx.activity.compose.rememberLauncherForActivityResult(
++        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
++    ) { uri ->
++        if (uri != null) {
++            photoScope.launch {
++                if (!CustomArtistImageStore.set(artist, uri)) {
++                    android.widget.Toast.makeText(
++                        photoContext,
++                        R.string.artist_photo_error,
++                        android.widget.Toast.LENGTH_SHORT,
++                    ).show()
++                }
++            }
++        }
++    }
++    if (photoMenuOpen) {
++        androidx.compose.material3.AlertDialog(
++            onDismissRequest = { photoMenuOpen = false },
++            title = { Text(artist) },
++            confirmButton = {
++                androidx.compose.material3.TextButton(
++                    onClick = {
++                        photoMenuOpen = false
++                        photoPicker.launch(
++                            androidx.activity.result.PickVisualMediaRequest(
++                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
++                            ),
++                        )
++                    },
++                ) { Text(stringResource(R.string.artist_photo_change)) }
++            },
++            dismissButton = if (customPhoto != null) {
++                {
++                    androidx.compose.material3.TextButton(
++                        onClick = {
++                            photoMenuOpen = false
++                            CustomArtistImageStore.clear(artist)
++                        },
++                    ) { Text(stringResource(R.string.artist_photo_reset)) }
++                }
++            } else {
++                null
++            },
++        )
++    }
+     DisposableEffect(Unit) { onDispose { onArtworkPaletteChanged?.invoke(null) } }
+ 
+     val heat by HeatStore.info.collectAsStateWithLifecycle()
+@@ -188,7 +252,21 @@ fun ArtistHeroPage(
+         ) {
+             // ── Portrait + name ─────────────────────────────────────────
+             item(key = "hero") {
+-                Box(Modifier.fillMaxWidth().height(heroHeight)) {
++                Box(
++                    Modifier
++                        .fillMaxWidth()
++                        .height(heroHeight)
++                        .pointerInput(Unit) {
++                            detectTapGestures(
++                                onLongPress = {
++                                    photoHaptics.performHapticFeedback(
++                                        androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress,
++                                    )
++                                    photoMenuOpen = true
++                                },
++                            )
++                        },
++                ) {
+                     AsyncImage(
+                         model = artistModel,
+                         contentDescription = null,
+diff --git a/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/DrillDownSongList.kt b/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/DrillDownSongList.kt
+index f350f37..6fc27d4 100644
+--- a/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/DrillDownSongList.kt
++++ b/app/src/main/java/com/music/bitchord/feature/localmusic/ui/components/DrillDownSongList.kt
+@@ -244,9 +244,11 @@ private fun CompactDrillDownHeader(
+                     modifier = Modifier.size(64.dp),
+                 )
+                 val imageModel: Any? = if (isArtist) {
+-                    remember(label, artworkUrl) {
++                    val customPhoto = com.music.bitchord.feature.artistimage.data.CustomArtistImageStore.pathFor(label)
++                    remember(label, artworkUrl, customPhoto) {
+                         ArtistImage(
+                             name = label,
++                            customPath = customPhoto,
+                             fallbackUrl = artworkUrl ?: songs.firstNotNullOfOrNull { it.thumbnailUrl },
+                             isLarge = true,
+                         )
+diff --git a/app/src/main/java/com/music/bitchord/feature/localsearch/ui/components/LocalSearchResultRow.kt b/app/src/main/java/com/music/bitchord/feature/localsearch/ui/components/LocalSearchResultRow.kt
+index 50f179b..753faea 100644
+--- a/app/src/main/java/com/music/bitchord/feature/localsearch/ui/components/LocalSearchResultRow.kt
++++ b/app/src/main/java/com/music/bitchord/feature/localsearch/ui/components/LocalSearchResultRow.kt
+@@ -197,9 +197,11 @@ private fun ArtistResultRow(
+                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                 modifier = Modifier.size(26.dp),
+             )
+-            val imageModel = remember(artist.name, artist.thumbnailUrl) {
++            val customPhoto = com.music.bitchord.feature.artistimage.data.CustomArtistImageStore.pathFor(artist.name)
++            val imageModel = remember(artist.name, artist.thumbnailUrl, customPhoto) {
+                 ArtistImage(
+                     name = artist.name,
++                    customPath = customPhoto,
+                     fallbackUrl = artist.thumbnailUrl?.artworkAt(ROW_ART_PX),
+                     isLarge = false,
+                 )
+diff --git a/app/src/main/java/com/music/bitchord/ui/screens/LocalMusicScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/LocalMusicScreen.kt
+index 604c242..66d4713 100644
+--- a/app/src/main/java/com/music/bitchord/ui/screens/LocalMusicScreen.kt
++++ b/app/src/main/java/com/music/bitchord/ui/screens/LocalMusicScreen.kt
+@@ -1834,9 +1834,11 @@ private fun ArtistRow(
+                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                 modifier = Modifier.size(26.dp),
+             )
+-            val imageModel = remember(name, thumbnailUrl, allowRemoteArtwork) {
++            val customPhoto = com.music.bitchord.feature.artistimage.data.CustomArtistImageStore.pathFor(name)
++            val imageModel = remember(name, thumbnailUrl, allowRemoteArtwork, customPhoto) {
+                 ArtistImage(
+                     name = name,
++                    customPath = customPhoto,
+                     fallbackUrl = thumbnailUrl?.artworkAt(ROW_ART_PX),
+                     isLarge = false,
+                     allowOnlineLookup = allowRemoteArtwork,
+@@ -1917,9 +1919,11 @@ private fun ArtistGridCard(
+                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                 modifier = Modifier.size(44.dp),
+             )
+-            val imageModel = remember(name, thumbnailUrl, allowRemoteArtwork) {
++            val customPhoto = com.music.bitchord.feature.artistimage.data.CustomArtistImageStore.pathFor(name)
++            val imageModel = remember(name, thumbnailUrl, allowRemoteArtwork, customPhoto) {
+                 ArtistImage(
+                     name = name,
++                    customPath = customPhoto,
+                     fallbackUrl = thumbnailUrl?.artworkAt(CARD_ART_PX),
+                     isLarge = false,
+                     allowOnlineLookup = allowRemoteArtwork,
+diff --git a/app/src/main/res/values-es/artist_photo_strings.xml b/app/src/main/res/values-es/artist_photo_strings.xml
+new file mode 100644
+index 0000000..b3cf1cd
+--- /dev/null
++++ b/app/src/main/res/values-es/artist_photo_strings.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="artist_photo_change">Cambiar foto</string>
++    <string name="artist_photo_reset">Usar la foto original</string>
++    <string name="artist_photo_error">No se pudo usar esa imagen</string>
++</resources>
+diff --git a/app/src/main/res/values/artist_photo_strings.xml b/app/src/main/res/values/artist_photo_strings.xml
+new file mode 100644
+index 0000000..e60ed18
+--- /dev/null
++++ b/app/src/main/res/values/artist_photo_strings.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
++    <string name="artist_photo_change">Change photo</string>
++    <string name="artist_photo_reset">Use the original photo</string>
++    <string name="artist_photo_error">Couldn\'t use that image</string>
++</resources>

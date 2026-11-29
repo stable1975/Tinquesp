@@ -1,0 +1,182 @@
+diff --git a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
+index 20fc93a..73f5bf9 100644
+--- a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
++++ b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
+@@ -21,6 +21,15 @@ import java.util.UUID
+ /** Maximum blur radius for the player-only artwork backdrop, in dp. */
+ const val MAX_PLAYER_ARTWORK_BLUR_DP = 128f
+ 
++/**
++ * How much of the full-bleed player artwork's height dissolves into the
++ * backdrop below it, as a share of that height. Higher starts the gradient
++ * further up the artwork and softens the join; lower lets more of it stay sharp.
++ */
++const val DEFAULT_PLAYER_ARTWORK_FADE = 0.42f
++const val MIN_PLAYER_ARTWORK_FADE = 0.20f
++const val MAX_PLAYER_ARTWORK_FADE = 0.80f
++
+ /** Liquid Glass frosted glass default, minimum, and maximum blur radius in dp. */
+ const val DEFAULT_LIQUID_GLASS_BLUR_DP = 8f
+ const val MIN_LIQUID_GLASS_BLUR_DP = 2f
+@@ -687,6 +696,8 @@ object AppSettings {
+     val audioCutterEnabled = MutableStateFlow(false)
+     /** Player backdrop blur in dp; zero draws sampled colours sharply. */
+     val artworkBackdropBlurDp = MutableStateFlow(32f)
++    /** See [DEFAULT_PLAYER_ARTWORK_FADE]. */
++    val playerArtworkFadeFraction = MutableStateFlow(DEFAULT_PLAYER_ARTWORK_FADE)
+     val persistentLocalArtwork = MutableStateFlow(false)
+ 
+     /** Blurs unfocused lyric lines, keeping the active line sharp. */
+@@ -1327,6 +1338,8 @@ object AppSettings {
+         audioCutterEnabled.value = prefs.getBoolean(KEY_AUDIO_CUTTER_ENABLED, false)
+         artworkBackdropBlurDp.value = prefs.getFloat(KEY_ARTWORK_BACKDROP_BLUR_DP, 32f)
+             .coerceIn(0f, MAX_PLAYER_ARTWORK_BLUR_DP)
++        playerArtworkFadeFraction.value = prefs.getFloat(KEY_PLAYER_ARTWORK_FADE, DEFAULT_PLAYER_ARTWORK_FADE)
++            .coerceIn(MIN_PLAYER_ARTWORK_FADE, MAX_PLAYER_ARTWORK_FADE)
+         persistentLocalArtwork.value = prefs.getBoolean(KEY_PERSISTENT_LOCAL_ARTWORK, false)
+         lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
+         hideLyricsStatusText.value = prefs.getBoolean(KEY_HIDE_LYRICS_STATUS_TEXT, false)
+@@ -2251,6 +2264,12 @@ object AppSettings {
+         prefs.edit().putBoolean(KEY_AUDIO_CUTTER_ENABLED, value).apply()
+     }
+ 
++    fun setPlayerArtworkFadeFraction(value: Float) {
++        val normalized = value.coerceIn(MIN_PLAYER_ARTWORK_FADE, MAX_PLAYER_ARTWORK_FADE)
++        playerArtworkFadeFraction.value = normalized
++        prefs.edit().putFloat(KEY_PLAYER_ARTWORK_FADE, normalized).apply()
++    }
++
+     fun setArtworkBackdropBlurDp(value: Float) {
+         val normalized = value.coerceIn(0f, MAX_PLAYER_ARTWORK_BLUR_DP)
+         artworkBackdropBlurDp.value = normalized
+@@ -3591,6 +3610,7 @@ object AppSettings {
+     private const val KEY_HIDDEN_PLAYER_DETAILS_ACTIONS = "hidden_player_details_actions"
+     private const val KEY_AUDIO_CUTTER_ENABLED = "audio_cutter_enabled"
+     private const val KEY_ARTWORK_BACKDROP_BLUR_DP = "artwork_backdrop_blur_dp"
++    private const val KEY_PLAYER_ARTWORK_FADE = "player_artwork_fade"
+     private const val KEY_PERSISTENT_LOCAL_ARTWORK = "persistent_local_artwork"
+     private const val KEY_LYRICS_BLUR = "lyrics_blur"
+     private const val KEY_HIDE_LYRICS_STATUS_TEXT = "hide_lyrics_status_text"
+diff --git a/app/src/main/java/com/music/bitchord/ui/player/NowPlayingScreen.kt b/app/src/main/java/com/music/bitchord/ui/player/NowPlayingScreen.kt
+index 1299840..1bead0d 100644
+--- a/app/src/main/java/com/music/bitchord/ui/player/NowPlayingScreen.kt
++++ b/app/src/main/java/com/music/bitchord/ui/player/NowPlayingScreen.kt
+@@ -407,6 +407,7 @@ private val ART_BOX_TOP_PAD = 8.dp
+  * short enough to still be reading as artwork where it ends reads as a picture
+  * that was cut off rather than one that ran out.
+  */
++@Suppress("unused") // The default; the live value is a setting, see AppSettings.playerArtworkFadeFraction.
+ private const val HERO_FADE_FRACTION = 0.42f
+ 
+ /** The tallest a two-column banner gets, as a multiple of the column's width. */
+@@ -1219,6 +1220,8 @@ fun NowPlayingScreen(
+     val centerPlayerTrackInfo by AppSettings.centerPlayerTrackInfo.collectAsStateWithLifecycle()
+     val playerDetailsVerticalMenu by AppSettings.playerDetailsVerticalMenu.collectAsStateWithLifecycle()
+     val artworkBackdropBlurDp by AppSettings.artworkBackdropBlurDp.collectAsStateWithLifecycle()
++    // How tall the artwork's dissolve into the backdrop is (a setting).
++    val heroFadeFraction by AppSettings.playerArtworkFadeFraction.collectAsStateWithLifecycle()
+     val useLibraryIconForPlaylistControl by AppSettings.useLibraryIconForPlaylistControl.collectAsStateWithLifecycle()
+     val keepArtworkFullSizeWhenPaused by AppSettings.keepArtworkFullSizeWhenPaused.collectAsStateWithLifecycle()
+     val hideVolumeBar by AppSettings.hideVolumeBar.collectAsStateWithLifecycle()
+@@ -1951,7 +1954,7 @@ fun NowPlayingScreen(
+                             .graphicsLayer {
+                                 alpha = (1f - 2f * p).coerceIn(0f, 1f) * (if (docking()) dockFade() else 1f)
+                             },
+-                        HERO_FADE_FRACTION,
++                        heroFadeFraction,
+                         { canvasCover.floatValue = it },
+                     )
+                 }
+@@ -2654,7 +2657,7 @@ fun NowPlayingScreen(
+                                 drawRect(
+                                     brush = Brush.verticalGradient(
+                                         colors = listOf(Color.Black, Color.Black.copy(alpha = 1f - shown)),
+-                                        startY = size.height * (1f - HERO_FADE_FRACTION),
++                                        startY = size.height * (1f - heroFadeFraction),
+                                         endY = size.height,
+                                     ),
+                                     blendMode = BlendMode.DstIn,
+diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
+index ee10370..8b59c23 100644
+--- a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
++++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
+@@ -207,6 +207,8 @@ import com.music.bitchord.data.settings.LocalLibraryTab
+ import com.music.bitchord.data.settings.LauncherIcon
+ import com.music.bitchord.data.settings.SeekButtonMode
+ import com.music.bitchord.data.settings.MAX_PLAYER_ARTWORK_BLUR_DP
++import com.music.bitchord.data.settings.MAX_PLAYER_ARTWORK_FADE
++import com.music.bitchord.data.settings.MIN_PLAYER_ARTWORK_FADE
+ import com.music.bitchord.data.settings.MainNavigationTab
+ import com.music.bitchord.data.settings.PlayerControl
+ import com.music.bitchord.data.settings.PlayerQuickAction
+@@ -430,6 +432,7 @@ fun SettingsScreen(
+     val hiddenPlayerDetailsActions by AppSettings.hiddenPlayerDetailsActions.collectAsStateWithLifecycle()
+     val audioCutterEnabled by AppSettings.audioCutterEnabled.collectAsStateWithLifecycle()
+     val artworkBackdropBlurDp by AppSettings.artworkBackdropBlurDp.collectAsStateWithLifecycle()
++    val playerArtworkFade by AppSettings.playerArtworkFadeFraction.collectAsStateWithLifecycle()
+     val keepScreenOn by AppSettings.keepScreenOn.collectAsStateWithLifecycle()
+     val keepScreenOnDuringLyrics by AppSettings.keepScreenOnDuringLyrics.collectAsStateWithLifecycle()
+     val showStatusBar by AppSettings.showStatusBar.collectAsStateWithLifecycle()
+@@ -590,6 +593,17 @@ fun SettingsScreen(
+             onSliderValueChange = AppSettings::setArtworkBackdropBlurDp,
+             activate = {},
+         ),
++        SettingsSearchEntry(
++            title = stringResource(R.string.player_artwork_fade),
++            subtitle = stringResource(R.string.player_artwork_fade_subtitle),
++            keywords = listOf("artwork", "gradient", "fade", "seam", "degradado", "carátula", "corte"),
++            valueLabel = stringResource(R.string.player_artwork_fade_value, (playerArtworkFade * 100).roundToInt()),
++            sliderValue = playerArtworkFade,
++            sliderValueRange = MIN_PLAYER_ARTWORK_FADE..MAX_PLAYER_ARTWORK_FADE,
++            sliderSteps = 59,
++            onSliderValueChange = AppSettings::setPlayerArtworkFadeFraction,
++            activate = {},
++        ),
+         SettingsSearchEntry(stringResource(R.string.offline_mode), stringResource(R.string.offline_mode_subtitle), listOf("offline", "オフライン", "通信"), offlineMode) { AppSettings.setOfflineMode(!offlineMode) },
+         SettingsSearchEntry(
+             stringResource(R.string.youtube_music_enabled),
+@@ -2286,6 +2300,20 @@ fun SettingsScreen(
+                 modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+             )
+             RowDivider()
++            SettingsRow(
++                icon = Icons.Rounded.BlurOn,
++                title = stringResource(R.string.player_artwork_fade),
++                subtitle = stringResource(R.string.player_artwork_fade_subtitle),
++                value = stringResource(R.string.player_artwork_fade_value, (playerArtworkFade * 100).roundToInt()),
++            )
++            Slider(
++                value = playerArtworkFade,
++                onValueChange = AppSettings::setPlayerArtworkFadeFraction,
++                valueRange = MIN_PLAYER_ARTWORK_FADE..MAX_PLAYER_ARTWORK_FADE,
++                steps = 59,
++                modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
++            )
++            RowDivider()
+             SettingsRow(
+                 icon = Icons.Rounded.Fullscreen,
+                 title = stringResource(R.string.keep_screen_on),
+diff --git a/app/src/main/res/values-es/player_fade_strings.xml b/app/src/main/res/values-es/player_fade_strings.xml
+new file mode 100644
+index 0000000..1c9de1f
+--- /dev/null
++++ b/app/src/main/res/values-es/player_fade_strings.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="player_artwork_fade">Altura del degradado del reproductor</string>
++    <string name="player_artwork_fade_subtitle">Hasta dónde sube el degradado sobre la carátula. Súbelo para suavizar el corte donde termina la carátula; bájalo para mantener más carátula nítida.</string>
++    <string name="player_artwork_fade_value">%1$d%%</string>
++</resources>
+diff --git a/app/src/main/res/values/player_fade_strings.xml b/app/src/main/res/values/player_fade_strings.xml
+new file mode 100644
+index 0000000..220482d
+--- /dev/null
++++ b/app/src/main/res/values/player_fade_strings.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
++    <string name="player_artwork_fade">Player gradient height</string>
++    <string name="player_artwork_fade_subtitle">How far up the artwork the gradient starts. Raise it to soften the line where the artwork ends; lower it to keep more of the artwork sharp.</string>
++    <string name="player_artwork_fade_value">%1$d%%</string>
++</resources>
