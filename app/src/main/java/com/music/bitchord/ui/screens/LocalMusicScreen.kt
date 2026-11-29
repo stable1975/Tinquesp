@@ -954,7 +954,16 @@ fun LocalMusicScreen(
                                             { artistMode = ArtistPageMode.FOLDERS }
                                         } else null,
                                         contentPadding = pagePadding,
-                                        onArtworkPaletteChanged = onArtworkPaletteChanged,
+                                        // The hero page says "no palette" as it leaves. Opening
+                                        // an album from it, that arrives after the album has
+                                        // already reported its own, and would wipe it: the bar
+                                        // would then show the tab's title over the album page.
+                                        // So the "none" is dropped once the album has taken over.
+                                        onArtworkPaletteChanged = { palette ->
+                                            if (palette != null || drillDownIsArtist) {
+                                                onArtworkPaletteChanged?.invoke(palette)
+                                            }
+                                        },
                                         allowRemoteArtwork = onlineAlbumArtistArtwork && !offlineMode,
                                     )
                                 }
