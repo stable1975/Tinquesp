@@ -1,0 +1,516 @@
+diff --git a/app/src/main/java/com/music/bitchord/BitChordApplication.kt b/app/src/main/java/com/music/bitchord/BitChordApplication.kt
+index e875df4..3644e5f 100644
+--- a/app/src/main/java/com/music/bitchord/BitChordApplication.kt
++++ b/app/src/main/java/com/music/bitchord/BitChordApplication.kt
+@@ -88,6 +88,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
+         LocalPlaylistStore.init(this)
+         LocalFavoritesStore.init(this)
+         com.music.bitchord.data.lyrics.LyricsOverrideStore.init(this)
++        com.music.bitchord.data.lyrics.LyricsAutoChoose.init(this)
+         com.music.bitchord.data.lyrics.LyricsFetchCache.init(this)
+         // The device's own listening record. Opened here rather than in
+         // PlaybackService because the Replay page reads it from the UI side and
+diff --git a/app/src/main/java/com/music/bitchord/MainActivity.kt b/app/src/main/java/com/music/bitchord/MainActivity.kt
+index 5fdcf89..9ddc10c 100644
+--- a/app/src/main/java/com/music/bitchord/MainActivity.kt
++++ b/app/src/main/java/com/music/bitchord/MainActivity.kt
+@@ -2528,6 +2528,7 @@ private fun BitChordApp(
+                             onLyricsSources = { showLyricsSources = true },
+                             onAppLanguage = { showAppLanguage = true },
+                             onPreloadArtworkNow = { viewModel.preloadLocalArtwork() },
++                            onAutoChooseAllLyrics = { viewModel.autoChooseLyricsForLibrary() },
+                             onPlayCueSheet = { cueSongs -> play(cueSongs, 0) },
+                             contentPadding = listPadding,
+                             onTitleScrolledAway = { settingsTitleAway = it },
+diff --git a/app/src/main/java/com/music/bitchord/data/lyrics/LyricsAutoChoose.kt b/app/src/main/java/com/music/bitchord/data/lyrics/LyricsAutoChoose.kt
+new file mode 100644
+index 0000000..e50cd80
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/data/lyrics/LyricsAutoChoose.kt
+@@ -0,0 +1,265 @@
++package com.music.bitchord.data.lyrics
++
++import android.content.Context
++import android.content.SharedPreferences
++import com.music.bitchord.data.model.Song
++import com.music.bitchord.data.model.durationMillis
++import com.music.bitchord.data.settings.AppSettings
++import java.util.concurrent.ConcurrentHashMap
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Deferred
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.async
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.flow.update
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.sync.Semaphore
++import kotlinx.coroutines.sync.withPermit
++import kotlinx.coroutines.withTimeoutOrNull
++
++/**
++ * Picks the lyrics for a song from the catalog by itself, the way the listener
++ * would in "Choose lyrics", and keeps the pick for that song
++ * ([LyricsOverrideStore]) so it is chosen once and not again.
++ *
++ * The pick is the best match among what every enabled source returned: lyrics
++ * that really are this song's (see [MIN_MATCH]) and, among the ones that match
++ * about equally well, the best timed (word over line over plain, word-timed
++ * only when the listener prefers it) and then the one from the source highest
++ * in their priority list. A song nothing matches well is left for the listener
++ * to choose, and is not searched for again for a week.
++ */
++object LyricsAutoChoose {
++    /** The least a result's [LyricsCandidate.match] may be to be taken without asking. */
++    private const val MIN_MATCH = 0.8f
++
++    /** Matches this close to the best one count as equally good, so timing can decide. */
++    private const val TIE_BAND = 0.05f
++
++    private const val SEARCH_TIMEOUT_MS = 25_000L
++    private const val RETRY_AFTER_MS = 7L * 24 * 60 * 60 * 1000
++    private const val PREFS = "lyrics_auto_choose"
++
++    private var prefs: SharedPreferences? = null
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
++
++    /** One search per song at a time, whoever asks: the player and the lock-screen lyrics both do. */
++    private val inFlight = ConcurrentHashMap<String, Deferred<LyricsOverrideStore.Override?>>()
++
++    fun init(context: Context) {
++        prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
++    }
++
++    /**
++     * Chooses and keeps lyrics for the song, or returns null if there are none
++     * worth taking (or the song was already searched without luck recently, unless
++     * [ignoreRecentMiss]). The returned override is already saved.
++     */
++    suspend fun chooseFor(
++        videoId: String,
++        localUri: String?,
++        title: String,
++        artist: String,
++        album: String?,
++        durationMs: Long,
++        ignoreRecentMiss: Boolean = false,
++    ): LyricsOverrideStore.Override? {
++        val key = LyricsOverrideStore.keyFor(videoId, localUri)
++        LyricsOverrideStore.get(key)?.let { return it }
++        if (durationMs <= 0L || title.isBlank()) return null
++        if (!ignoreRecentMiss && missedRecently(key)) return null
++
++        val search = inFlight.computeIfAbsent(key) {
++            scope.async { search(key, title, artist, album, durationMs) }
++        }
++        // Dropped once answered, win or lose, so the next ask searches afresh.
++        return try {
++            search.await()
++        } finally {
++            inFlight.remove(key, search)
++        }
++    }
++
++    private suspend fun search(
++        key: String,
++        title: String,
++        artist: String,
++        album: String?,
++        durationMs: Long,
++    ): LyricsOverrideStore.Override? {
++        // The sources switched on in Settings; the CTC aligner makes timing, it does not look lyrics up.
++        val sources = AppSettings.lyricsSources.value.filterNot { it.id.equals("ctc_align", ignoreCase = true) }
++        if (sources.isEmpty()) return null
++
++        val query = LyricsQuery.of(
++            title = title.trim(),
++            artist = artist.trim(),
++            album = album?.trim()?.ifEmpty { null },
++            durationMs = durationMs,
++            strictness = LyricsCatalog.autoStrictness(),
++        )
++        val found = mutableListOf<LyricsCandidate>()
++        try {
++            withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
++                LyricsCatalog.search(query, sources).collect { event ->
++                    if (event is CatalogEvent.Results) found += event.candidates
++                }
++            }
++        } catch (cancelled: CancellationException) {
++            throw cancelled
++        } catch (_: Exception) {
++            // Whatever arrived before it failed is still worth choosing from.
++        }
++
++        val chosen = best(found)
++        if (chosen == null) {
++            // Nothing found may only mean the sources were unreachable; don't remember a miss then.
++            if (found.isNotEmpty()) markMissed(key)
++            return null
++        }
++        val override = LyricsOverrideStore.Override(
++            sourceId = chosen.source.id,
++            sourceLabel = chosen.source.label,
++            raw = LyricsCatalog.serialize(
++                chosen,
++                wordSync = true,
++                keepTranslation = AppSettings.lyricsKeepTranslation.value,
++                keepFurigana = true,
++            ),
++        )
++        LyricsOverrideStore.set(key, override)
++        clearMiss(key)
++        return override
++    }
++
++    /** The candidate to take among [candidates], or null if none matches the song well enough. */
++    internal fun best(candidates: List<LyricsCandidate>): LyricsCandidate? {
++        val pool = candidates.filter { it.match >= MIN_MATCH && it.lines.isNotEmpty() }
++        if (pool.isEmpty()) return null
++        val top = pool.maxOf { it.match }
++        val wordFirst = AppSettings.prioritizeSyllableSync.value
++        val order = AppSettings.lyricsSourceOrder.value
++        fun timing(c: LyricsCandidate) = when (c.format) {
++            LyricsFormat.WORD -> if (wordFirst) 2 else 1
++            LyricsFormat.LINE -> 1
++            LyricsFormat.PLAIN -> 0
++        }
++        fun priority(c: LyricsCandidate) = order.indexOfFirst { it.id == c.source.id }.let { if (it < 0) Int.MAX_VALUE else it }
++        return pool.filter { it.match >= top - TIE_BAND }
++            .sortedWith(compareByDescending<LyricsCandidate> { timing(it) }.thenBy { priority(it) }.thenByDescending { it.match })
++            .first()
++    }
++
++    private fun missedRecently(key: String): Boolean {
++        val at = prefs?.getLong(key, 0L) ?: 0L
++        return at > 0L && System.currentTimeMillis() - at < RETRY_AFTER_MS
++    }
++
++    private fun markMissed(key: String) {
++        prefs?.edit()?.putLong(key, System.currentTimeMillis())?.apply()
++    }
++
++    private fun clearMiss(key: String) {
++        prefs?.edit()?.remove(key)?.apply()
++    }
++}
++
++/**
++ * "Choose lyrics for my whole library": runs [LyricsAutoChoose] over a list of
++ * songs, a few at a time, and reports progress. Songs that already have lyrics
++ * — chosen before, or written into the file — are left alone.
++ */
++object LyricsAutoChooseBatch {
++    data class State(
++        val running: Boolean = false,
++        val total: Int = 0,
++        val done: Int = 0,
++        /** Songs that got lyrics now. */
++        val chosen: Int = 0,
++        /** Songs that already had lyrics, or have no length to match against. */
++        val skipped: Int = 0,
++    ) {
++        /** Songs searched with nothing good enough to take. */
++        val notFound: Int get() = (done - chosen - skipped).coerceAtLeast(0)
++    }
++
++    private const val PARALLEL = 3
++
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
++    private val _state = MutableStateFlow(State())
++    val state: StateFlow<State> = _state.asStateFlow()
++    private var job: Job? = null
++
++    fun start(context: Context, songs: List<Song>) {
++        if (_state.value.running) return
++        val app = context.applicationContext
++        val local = songs.filter { !it.localUri.isNullOrBlank() || !it.localPath.isNullOrBlank() }
++        _state.value = State(running = true, total = local.size)
++        job = scope.launch {
++            val gate = Semaphore(PARALLEL)
++            try {
++                local.map { song ->
++                    launch {
++                        gate.withPermit { handle(app, song) }
++                    }
++                }.forEach { it.join() }
++            } finally {
++                _state.update { it.copy(running = false) }
++            }
++        }
++    }
++
++    fun stop() {
++        job?.cancel()
++        _state.update { it.copy(running = false) }
++    }
++
++    private suspend fun handle(context: Context, song: Song) {
++        var chosen = false
++        var skipped = false
++        try {
++            val key = LyricsOverrideStore.keyFor(song.videoId, song.localUri)
++            val target = song.localUri ?: song.localPath
++            val durationMs = song.durationMillis()
++            when {
++                LyricsOverrideStore.get(key) != null -> skipped = true
++                durationMs <= 0L -> skipped = true
++                target != null && hasEmbeddedLyrics(context, target) -> skipped = true
++                else -> chosen = LyricsAutoChoose.chooseFor(
++                    videoId = song.videoId,
++                    localUri = song.localUri,
++                    title = song.title,
++                    artist = song.artist,
++                    album = song.albumName,
++                    durationMs = durationMs,
++                    ignoreRecentMiss = true,
++                ) != null
++            }
++        } catch (cancelled: CancellationException) {
++            throw cancelled
++        } catch (_: Exception) {
++            // One song failing is just a song without lyrics.
++        }
++        _state.update {
++            it.copy(
++                done = it.done + 1,
++                chosen = it.chosen + if (chosen) 1 else 0,
++                skipped = it.skipped + if (skipped) 1 else 0,
++            )
++        }
++    }
++
++    private suspend fun hasEmbeddedLyrics(context: Context, target: String): Boolean =
++        try {
++            !EmbeddedLyrics.forUri(context, target).isNullOrEmpty()
++        } catch (cancelled: CancellationException) {
++            throw cancelled
++        } catch (_: Exception) {
++            false
++        }
++}
+diff --git a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
+index 73f5bf9..f30a415 100644
+--- a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
++++ b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
+@@ -549,6 +549,12 @@ object AppSettings {
+     val lyricsKeepFurigana = MutableStateFlow(false)
+     /** A local song with no lyrics of its own waits for the listener to pick some, rather than one being fetched. */
+     val lyricsManualForLocal = MutableStateFlow(true)
++    /**
++     * A local song waiting for the listener to pick lyrics has the best match chosen
++     * for it instead, and kept (see LyricsAutoChoose). Only matters while
++     * [lyricsManualForLocal] is on: off, lyrics are looked up on their own anyway.
++     */
++    val lyricsAutoChoose = MutableStateFlow(true)
+     /** Settings shown as a list of categories, each opening on its own page. */
+     val settingsByCategory = MutableStateFlow(false)
+ 
+@@ -1243,6 +1249,7 @@ object AppSettings {
+         lyricsKeepTranslation.value = prefs.getBoolean(KEY_LYRICS_KEEP_TRANSLATION, false)
+         lyricsKeepFurigana.value = prefs.getBoolean(KEY_LYRICS_KEEP_FURIGANA, false)
+         lyricsManualForLocal.value = prefs.getBoolean(KEY_LYRICS_MANUAL_FOR_LOCAL, true)
++        lyricsAutoChoose.value = prefs.getBoolean(KEY_LYRICS_AUTO_CHOOSE, true)
+         settingsByCategory.value = prefs.getBoolean(KEY_SETTINGS_BY_CATEGORY, false)
+         frostedPlayerDetails.value = prefs.getBoolean(KEY_FROSTED_PLAYER_DETAILS, true)
+         frostedCompactLyrics.value = prefs.getBoolean(KEY_FROSTED_COMPACT_LYRICS, true)
+@@ -1733,6 +1740,11 @@ object AppSettings {
+         prefs.edit().putBoolean(KEY_LYRICS_KEEP_FURIGANA, value).apply()
+     }
+ 
++    fun setLyricsAutoChoose(value: Boolean) {
++        lyricsAutoChoose.value = value
++        prefs.edit().putBoolean(KEY_LYRICS_AUTO_CHOOSE, value).apply()
++    }
++
+     fun setLyricsManualForLocal(value: Boolean) {
+         lyricsManualForLocal.value = value
+         prefs.edit().putBoolean(KEY_LYRICS_MANUAL_FOR_LOCAL, value).apply()
+@@ -3538,6 +3550,7 @@ object AppSettings {
+     private const val KEY_LYRICS_KEEP_TRANSLATION = "lyrics_keep_translation"
+     private const val KEY_LYRICS_KEEP_FURIGANA = "lyrics_keep_furigana"
+     private const val KEY_LYRICS_MANUAL_FOR_LOCAL = "lyrics_manual_for_local"
++    private const val KEY_LYRICS_AUTO_CHOOSE = "lyrics_auto_choose"
+     private const val KEY_SETTINGS_BY_CATEGORY = "settings_by_category"
+     private const val KEY_FROSTED_PLAYER_DETAILS = "frosted_player_details"
+     private const val KEY_FROSTED_COMPACT_LYRICS = "frosted_compact_lyrics"
+diff --git a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
+index 90e686f..6e5b1c9 100644
+--- a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
++++ b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
+@@ -5938,6 +5938,23 @@ class PlaybackService : MediaLibraryService() {
+                     lines = EmbeddedLyrics.forUri(this@PlaybackService, targetUri)
+                 }
+                 val waitsForPick = targetUri != null && AppSettings.lyricsManualForLocal.value
++                if (lines == null && waitsForPick && AppSettings.lyricsAutoChoose.value &&
++                    AppSettings.lyricsSources.value.isNotEmpty() && trackDurationMs > 0L
++                ) {
++                    // As in the player: the best match is chosen once, and kept for the song.
++                    val key = com.music.bitchord.data.lyrics.LyricsOverrideStore.keyFor(currentSong.videoId, currentSong.localUri)
++                    if (com.music.bitchord.data.lyrics.LyricsAutoChoose.chooseFor(
++                            videoId = currentSong.videoId,
++                            localUri = currentSong.localUri,
++                            title = currentSong.title,
++                            artist = currentSong.artist,
++                            album = currentSong.albumName,
++                            durationMs = trackDurationMs,
++                        ) != null
++                    ) {
++                        lines = com.music.bitchord.data.lyrics.LyricsOverrideStore.lines(key)?.second
++                    }
++                }
+                 if (lines == null && !waitsForPick) {
+                     val found = LyricsRepository.lyrics(
+                         videoId = currentSong.videoId,
+diff --git a/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt b/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt
+index bc5d231..5ab9a4d 100644
+--- a/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt
++++ b/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt
+@@ -283,6 +283,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
+      * is on disk — and one that fails outright with the connection off, which
+      * is what made a downloaded song show nothing offline.
+      */
++    /** "Choose lyrics for my whole library": see LyricsAutoChooseBatch. */
++    fun autoChooseLyricsForLibrary() {
++        val songs = (_localSongs.value as? UiState.Success)?.data.orEmpty()
++        com.music.bitchord.data.lyrics.LyricsAutoChooseBatch.start(getApplication(), songs)
++    }
++
+     fun loadLyrics(
+         videoId: String,
+         title: String,
+@@ -358,7 +364,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
+             if (targetUri != null && AppSettings.lyricsManualForLocal.value) {
+                 // A local song with nothing written into it waits for the
+                 // listener to pick lyrics from the catalog: the player's
+-                // lyric line turns into a "choose lyrics" button.
++                // lyric line turns into a "choose lyrics" button — unless the
++                // best match is to be chosen for them, once, and kept.
++                if (AppSettings.lyricsAutoChoose.value && sources.isNotEmpty()) {
++                    if (durationMs <= 0L) {
++                        // Duration arrives a beat after the track does; wait for it.
++                        lyricsFor = null
++                        return@launch
++                    }
++                    val chosen = try {
++                        com.music.bitchord.data.lyrics.LyricsAutoChoose.chooseFor(
++                            videoId, localUri ?: song?.localUri, title, artist, album, durationMs,
++                        )
++                    } catch (cancelled: CancellationException) {
++                        throw cancelled
++                    } catch (error: Exception) {
++                        TrackLog.w("Lyrics", "automatic lyric choice failed; leaving it to the listener", error)
++                        null
++                    }
++                    val autoPicked = chosen?.let {
++                        withContext(Dispatchers.IO) { com.music.bitchord.data.lyrics.LyricsOverrideStore.lines(overrideKey) }
++                    }
++                    if (autoPicked != null) {
++                        val (override, lines) = autoPicked
++                        _lyrics.value = lines
++                        _lyricsSource.value = com.music.bitchord.data.lyrics.LyricsSource(id = override.sourceId, label = override.sourceLabel)
++                    }
++                }
+                 _lyricsChecked.value = true
+                 return@launch
+             }
+diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
+index 8b59c23..4434423 100644
+--- a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
++++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
+@@ -348,6 +348,7 @@ fun SettingsScreen(
+     onLyricsSources: () -> Unit,
+     onAppLanguage: () -> Unit,
+     onPreloadArtworkNow: () -> Unit,
++    onAutoChooseAllLyrics: () -> Unit,
+     onPlayCueSheet: (List<com.music.bitchord.data.model.Song>) -> Unit,
+     contentPadding: PaddingValues,
+     modifier: Modifier = Modifier,
+@@ -3302,6 +3303,51 @@ fun SettingsScreen(
+                         onClick = { AppSettings.setLyricsManualForLocal(!manualForLocal) },
+                     )
+                     RowDivider()
++                    val autoChoose by AppSettings.lyricsAutoChoose.collectAsStateWithLifecycle()
++                    SettingsRow(
++                        icon = Icons.Rounded.Language,
++                        title = stringResource(R.string.lyrics_auto_choose_title),
++                        subtitle = stringResource(R.string.lyrics_auto_choose_subtitle),
++                        trailing = {
++                            Switch(
++                                checked = autoChoose,
++                                onCheckedChange = AppSettings::setLyricsAutoChoose,
++                                colors = SwitchDefaults.colors(
++                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
++                                    checkedBorderColor = MaterialTheme.colorScheme.primary,
++                                ),
++                            )
++                        },
++                        onClick = { AppSettings.setLyricsAutoChoose(!autoChoose) },
++                    )
++                    RowDivider()
++                    val batch by com.music.bitchord.data.lyrics.LyricsAutoChooseBatch.state.collectAsStateWithLifecycle()
++                    SettingsRow(
++                        icon = Icons.Rounded.Language,
++                        title = stringResource(R.string.lyrics_auto_choose_all_title),
++                        subtitle = when {
++                            batch.running -> stringResource(
++                                R.string.lyrics_auto_choose_all_running,
++                                batch.done, batch.total, batch.chosen,
++                            )
++                            batch.total > 0 -> stringResource(
++                                R.string.lyrics_auto_choose_all_done,
++                                batch.chosen, batch.notFound, batch.skipped,
++                            )
++                            else -> stringResource(R.string.lyrics_auto_choose_all_subtitle)
++                        },
++                        trailing = if (batch.running) {
++                            {
++                                androidx.compose.material3.TextButton(
++                                    onClick = { com.music.bitchord.data.lyrics.LyricsAutoChooseBatch.stop() },
++                                ) { Text(stringResource(R.string.lyrics_auto_choose_all_stop)) }
++                            }
++                        } else {
++                            null
++                        },
++                        onClick = { if (!batch.running) onAutoChooseAllLyrics() },
++                    )
++                    RowDivider()
+                     SettingsRow(
+                         icon = Icons.Rounded.Language,
+                         title = stringResource(R.string.lyrics_auto_strictness_title),
+diff --git a/app/src/main/res/values-es/lyrics_auto_choose_strings.xml b/app/src/main/res/values-es/lyrics_auto_choose_strings.xml
+new file mode 100644
+index 0000000..4684fbe
+--- /dev/null
++++ b/app/src/main/res/values-es/lyrics_auto_choose_strings.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="lyrics_auto_choose_title">Elegir letras automáticamente</string>
++    <string name="lyrics_auto_choose_subtitle">Cuando una canción local no tiene letra, la app elige sola la mejor de tus fuentes y se la guarda a esa canción. Funciona mientras \"Pick lyrics yourself for local songs\" esté activado.</string>
++    <string name="lyrics_auto_choose_all_title">Elegir letras de toda la biblioteca</string>
++    <string name="lyrics_auto_choose_all_subtitle">Busca todas las canciones locales sin letra y guarda la mejor para cada una. Las que ya tienen letra no se tocan.</string>
++    <string name="lyrics_auto_choose_all_running">Eligiendo… %1$d de %2$d · %3$d elegidas</string>
++    <string name="lyrics_auto_choose_all_done">Listo: %1$d elegidas, %2$d sin una coincidencia buena, %3$d ya tenían letra. Toca para repetir.</string>
++    <string name="lyrics_auto_choose_all_stop">Parar</string>
++</resources>
+diff --git a/app/src/main/res/values/lyrics_auto_choose_strings.xml b/app/src/main/res/values/lyrics_auto_choose_strings.xml
+new file mode 100644
+index 0000000..d30aac1
+--- /dev/null
++++ b/app/src/main/res/values/lyrics_auto_choose_strings.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
++    <string name="lyrics_auto_choose_title">Choose lyrics automatically</string>
++    <string name="lyrics_auto_choose_subtitle">When a local song has no lyrics, pick the best match from your sources by itself and keep it for that song. Works while \"Pick lyrics yourself for local songs\" is on.</string>
++    <string name="lyrics_auto_choose_all_title">Choose lyrics for my whole library</string>
++    <string name="lyrics_auto_choose_all_subtitle">Looks up every local song without lyrics and keeps the best match for each. Songs that already have lyrics are left alone.</string>
++    <string name="lyrics_auto_choose_all_running">Choosing… %1$d of %2$d · %3$d chosen</string>
++    <string name="lyrics_auto_choose_all_done">Done: %1$d chosen, %2$d without a good match, %3$d already had lyrics. Tap to run again.</string>
++    <string name="lyrics_auto_choose_all_stop">Stop</string>
++</resources>
