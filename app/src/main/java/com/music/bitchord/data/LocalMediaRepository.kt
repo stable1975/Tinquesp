@@ -248,7 +248,7 @@ object LocalMediaRepository {
 
     /** What MediaStore writes into a column it has nothing for. */
     private fun String?.cleanTag(): String? =
-        takeUnless { it.isNullOrBlank() || it == "<unknown>" }
+        takeUnless { it.isNullOrBlank() || it == "<unknown>" }?.repairMisreadUtf8()
 
     /**
      * Queries MediaStore for all audio files available on the device.
@@ -344,11 +344,11 @@ object LocalMediaRepository {
                     val title = rawTitle.cleanTag()?.removeAudioExtension()
                         ?: displayName.substringBeforeLast('.').takeIf { it.isNotBlank() }
                         ?: "Track $id"
-                    val artist = rawArtist.takeUnless { it.isNullOrBlank() || it == "<unknown>" } ?: "Unknown Artist"
+                    val artist = rawArtist.takeUnless { it.isNullOrBlank() || it == "<unknown>" }?.repairMisreadUtf8() ?: "Unknown Artist"
                     val albumArtist = albumArtistCol.takeIf { it >= 0 }
                         ?.let(cursor::getString)
                         .cleanTag()
-                    val albumName = rawAlbum.takeUnless { it.isNullOrBlank() || it == "<unknown>" }
+                    val albumName = rawAlbum.takeUnless { it.isNullOrBlank() || it == "<unknown>" }?.repairMisreadUtf8()
                     val dateModified = cursor.getLong(dateModifiedCol)
                     val artworkUrl = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
                         .buildUpon()
@@ -505,8 +505,8 @@ object LocalMediaRepository {
             val metaAlbum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
             val metaDur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
 
-            if (!metaTitle.isNullOrBlank()) title = metaTitle
-            if (!metaArtist.isNullOrBlank()) artist = metaArtist
+            if (!metaTitle.isNullOrBlank()) title = metaTitle.repairMisreadUtf8()
+            if (!metaArtist.isNullOrBlank()) artist = metaArtist.repairMisreadUtf8()
             albumName = metaAlbum.cleanTag()
             if (metaDur != null && metaDur > 0) durationText = formatDuration(metaDur)
             retriever.release()
