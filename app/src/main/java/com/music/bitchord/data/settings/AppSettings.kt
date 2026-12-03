@@ -549,6 +549,12 @@ object AppSettings {
     val lyricsKeepFurigana = MutableStateFlow(false)
     /** A local song with no lyrics of its own waits for the listener to pick some, rather than one being fetched. */
     val lyricsManualForLocal = MutableStateFlow(true)
+    /**
+     * A local song waiting for the listener to pick lyrics has the best match chosen
+     * for it instead, and kept (see LyricsAutoChoose). Only matters while
+     * [lyricsManualForLocal] is on: off, lyrics are looked up on their own anyway.
+     */
+    val lyricsAutoChoose = MutableStateFlow(true)
     /** Settings shown as a list of categories, each opening on its own page. */
     val settingsByCategory = MutableStateFlow(false)
 
@@ -1243,6 +1249,7 @@ object AppSettings {
         lyricsKeepTranslation.value = prefs.getBoolean(KEY_LYRICS_KEEP_TRANSLATION, false)
         lyricsKeepFurigana.value = prefs.getBoolean(KEY_LYRICS_KEEP_FURIGANA, false)
         lyricsManualForLocal.value = prefs.getBoolean(KEY_LYRICS_MANUAL_FOR_LOCAL, true)
+        lyricsAutoChoose.value = prefs.getBoolean(KEY_LYRICS_AUTO_CHOOSE, true)
         settingsByCategory.value = prefs.getBoolean(KEY_SETTINGS_BY_CATEGORY, false)
         frostedPlayerDetails.value = prefs.getBoolean(KEY_FROSTED_PLAYER_DETAILS, true)
         frostedCompactLyrics.value = prefs.getBoolean(KEY_FROSTED_COMPACT_LYRICS, true)
@@ -1731,6 +1738,11 @@ object AppSettings {
     fun setLyricsKeepFurigana(value: Boolean) {
         lyricsKeepFurigana.value = value
         prefs.edit().putBoolean(KEY_LYRICS_KEEP_FURIGANA, value).apply()
+    }
+
+    fun setLyricsAutoChoose(value: Boolean) {
+        lyricsAutoChoose.value = value
+        prefs.edit().putBoolean(KEY_LYRICS_AUTO_CHOOSE, value).apply()
     }
 
     fun setLyricsManualForLocal(value: Boolean) {
@@ -3538,6 +3550,7 @@ object AppSettings {
     private const val KEY_LYRICS_KEEP_TRANSLATION = "lyrics_keep_translation"
     private const val KEY_LYRICS_KEEP_FURIGANA = "lyrics_keep_furigana"
     private const val KEY_LYRICS_MANUAL_FOR_LOCAL = "lyrics_manual_for_local"
+    private const val KEY_LYRICS_AUTO_CHOOSE = "lyrics_auto_choose"
     private const val KEY_SETTINGS_BY_CATEGORY = "settings_by_category"
     private const val KEY_FROSTED_PLAYER_DETAILS = "frosted_player_details"
     private const val KEY_FROSTED_COMPACT_LYRICS = "frosted_compact_lyrics"

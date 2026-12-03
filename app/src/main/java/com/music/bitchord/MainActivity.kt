@@ -2528,6 +2528,7 @@ private fun BitChordApp(
                             onLyricsSources = { showLyricsSources = true },
                             onAppLanguage = { showAppLanguage = true },
                             onPreloadArtworkNow = { viewModel.preloadLocalArtwork() },
+                            onAutoChooseAllLyrics = { viewModel.autoChooseLyricsForLibrary() },
                             onPlayCueSheet = { cueSongs -> play(cueSongs, 0) },
                             contentPadding = listPadding,
                             onTitleScrolledAway = { settingsTitleAway = it },

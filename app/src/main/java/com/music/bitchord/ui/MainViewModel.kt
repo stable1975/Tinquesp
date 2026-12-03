@@ -283,6 +283,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * is on disk — and one that fails outright with the connection off, which
      * is what made a downloaded song show nothing offline.
      */
+    /** "Choose lyrics for my whole library": see LyricsAutoChooseBatch. */
+    fun autoChooseLyricsForLibrary() {
+        val songs = (_localSongs.value as? UiState.Success)?.data.orEmpty()
+        com.music.bitchord.data.lyrics.LyricsAutoChooseBatch.start(getApplication(), songs)
+    }
+
     fun loadLyrics(
         videoId: String,
         title: String,
@@ -358,7 +364,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (targetUri != null && AppSettings.lyricsManualForLocal.value) {
                 // A local song with nothing written into it waits for the
                 // listener to pick lyrics from the catalog: the player's
-                // lyric line turns into a "choose lyrics" button.
+                // lyric line turns into a "choose lyrics" button — unless the
+                // best match is to be chosen for them, once, and kept.
+                if (AppSettings.lyricsAutoChoose.value && sources.isNotEmpty()) {
+                    if (durationMs <= 0L) {
+                        // Duration arrives a beat after the track does; wait for it.
+                        lyricsFor = null
+                        return@launch
+                    }
+                    val chosen = try {
+                        com.music.bitchord.data.lyrics.LyricsAutoChoose.chooseFor(
+                            videoId, localUri ?: song?.localUri, title, artist, album, durationMs,
+                        )
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        TrackLog.w("Lyrics", "automatic lyric choice failed; leaving it to the listener", error)
+                        null
+                    }
+                    val autoPicked = chosen?.let {
+                        withContext(Dispatchers.IO) { com.music.bitchord.data.lyrics.LyricsOverrideStore.lines(overrideKey) }
+                    }
+                    if (autoPicked != null) {
+                        val (override, lines) = autoPicked
+                        _lyrics.value = lines
+                        _lyricsSource.value = com.music.bitchord.data.lyrics.LyricsSource(id = override.sourceId, label = override.sourceLabel)
+                    }
+                }
                 _lyricsChecked.value = true
                 return@launch
             }

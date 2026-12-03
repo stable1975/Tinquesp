@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="lyrics_auto_choose_title">Choose lyrics automatically</string>
+    <string name="lyrics_auto_choose_subtitle">When a local song has no lyrics, pick the best match from your sources by itself and keep it for that song. Works while \"Pick lyrics yourself for local songs\" is on.</string>
+    <string name="lyrics_auto_choose_all_title">Choose lyrics for my whole library</string>
+    <string name="lyrics_auto_choose_all_subtitle">Looks up every local song without lyrics and keeps the best match for each. Songs that already have lyrics are left alone.</string>
+    <string name="lyrics_auto_choose_all_running">Choosing… %1$d of %2$d · %3$d chosen</string>
+    <string name="lyrics_auto_choose_all_done">Done: %1$d chosen, %2$d without a good match, %3$d already had lyrics. Tap to run again.</string>
+    <string name="lyrics_auto_choose_all_stop">Stop</string>
+</resources>

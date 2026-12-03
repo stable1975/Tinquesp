@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyrics_auto_choose_title">Elegir letras automáticamente</string>
+    <string name="lyrics_auto_choose_subtitle">Cuando una canción local no tiene letra, la app elige sola la mejor de tus fuentes y se la guarda a esa canción. Funciona mientras \"Pick lyrics yourself for local songs\" esté activado.</string>
+    <string name="lyrics_auto_choose_all_title">Elegir letras de toda la biblioteca</string>
+    <string name="lyrics_auto_choose_all_subtitle">Busca todas las canciones locales sin letra y guarda la mejor para cada una. Las que ya tienen letra no se tocan.</string>
+    <string name="lyrics_auto_choose_all_running">Eligiendo… %1$d de %2$d · %3$d elegidas</string>
+    <string name="lyrics_auto_choose_all_done">Listo: %1$d elegidas, %2$d sin una coincidencia buena, %3$d ya tenían letra. Toca para repetir.</string>
+    <string name="lyrics_auto_choose_all_stop">Parar</string>
+</resources>

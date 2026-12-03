@@ -348,6 +348,7 @@ fun SettingsScreen(
     onLyricsSources: () -> Unit,
     onAppLanguage: () -> Unit,
     onPreloadArtworkNow: () -> Unit,
+    onAutoChooseAllLyrics: () -> Unit,
     onPlayCueSheet: (List<com.music.bitchord.data.model.Song>) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
@@ -3300,6 +3301,51 @@ fun SettingsScreen(
                             )
                         },
                         onClick = { AppSettings.setLyricsManualForLocal(!manualForLocal) },
+                    )
+                    RowDivider()
+                    val autoChoose by AppSettings.lyricsAutoChoose.collectAsStateWithLifecycle()
+                    SettingsRow(
+                        icon = Icons.Rounded.Language,
+                        title = stringResource(R.string.lyrics_auto_choose_title),
+                        subtitle = stringResource(R.string.lyrics_auto_choose_subtitle),
+                        trailing = {
+                            Switch(
+                                checked = autoChoose,
+                                onCheckedChange = AppSettings::setLyricsAutoChoose,
+                                colors = SwitchDefaults.colors(
+                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                    checkedBorderColor = MaterialTheme.colorScheme.primary,
+                                ),
+                            )
+                        },
+                        onClick = { AppSettings.setLyricsAutoChoose(!autoChoose) },
+                    )
+                    RowDivider()
+                    val batch by com.music.bitchord.data.lyrics.LyricsAutoChooseBatch.state.collectAsStateWithLifecycle()
+                    SettingsRow(
+                        icon = Icons.Rounded.Language,
+                        title = stringResource(R.string.lyrics_auto_choose_all_title),
+                        subtitle = when {
+                            batch.running -> stringResource(
+                                R.string.lyrics_auto_choose_all_running,
+                                batch.done, batch.total, batch.chosen,
+                            )
+                            batch.total > 0 -> stringResource(
+                                R.string.lyrics_auto_choose_all_done,
+                                batch.chosen, batch.notFound, batch.skipped,
+                            )
+                            else -> stringResource(R.string.lyrics_auto_choose_all_subtitle)
+                        },
+                        trailing = if (batch.running) {
+                            {
+                                androidx.compose.material3.TextButton(
+                                    onClick = { com.music.bitchord.data.lyrics.LyricsAutoChooseBatch.stop() },
+                                ) { Text(stringResource(R.string.lyrics_auto_choose_all_stop)) }
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = { if (!batch.running) onAutoChooseAllLyrics() },
                     )
                     RowDivider()
                     SettingsRow(

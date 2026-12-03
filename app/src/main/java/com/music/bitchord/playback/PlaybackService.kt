@@ -5938,6 +5938,23 @@ class PlaybackService : MediaLibraryService() {
                     lines = EmbeddedLyrics.forUri(this@PlaybackService, targetUri)
                 }
                 val waitsForPick = targetUri != null && AppSettings.lyricsManualForLocal.value
+                if (lines == null && waitsForPick && AppSettings.lyricsAutoChoose.value &&
+                    AppSettings.lyricsSources.value.isNotEmpty() && trackDurationMs > 0L
+                ) {
+                    // As in the player: the best match is chosen once, and kept for the song.
+                    val key = com.music.bitchord.data.lyrics.LyricsOverrideStore.keyFor(currentSong.videoId, currentSong.localUri)
+                    if (com.music.bitchord.data.lyrics.LyricsAutoChoose.chooseFor(
+                            videoId = currentSong.videoId,
+                            localUri = currentSong.localUri,
+                            title = currentSong.title,
+                            artist = currentSong.artist,
+                            album = currentSong.albumName,
+                            durationMs = trackDurationMs,
+                        ) != null
+                    ) {
+                        lines = com.music.bitchord.data.lyrics.LyricsOverrideStore.lines(key)?.second
+                    }
+                }
                 if (lines == null && !waitsForPick) {
                     val found = LyricsRepository.lyrics(
                         videoId = currentSong.videoId,
