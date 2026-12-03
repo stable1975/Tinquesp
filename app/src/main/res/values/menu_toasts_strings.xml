@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="queued_next_toast">Queued next</string>
+    <string name="added_to_playing_queue_toast">Added to playing queue</string>
+</resources>

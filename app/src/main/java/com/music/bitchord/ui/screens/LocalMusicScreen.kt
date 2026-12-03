@@ -510,12 +510,12 @@ fun LocalMusicScreen(
             onQueueNext = {
                 activeMenuSong = null
                 onPlayNext?.invoke(song) ?: onSongSwipe(song)
-                Toast.makeText(context, "Queued next", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, R.string.queued_next_toast, Toast.LENGTH_SHORT).show()
             },
             onAddToQueue = {
                 activeMenuSong = null
                 onAddToQueue?.invoke(song) ?: onSongSwipe(song)
-                Toast.makeText(context, "Added to playing queue", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, R.string.added_to_playing_queue_toast, Toast.LENGTH_SHORT).show()
             },
             onAddToPlaylist = {
                 activeMenuSong = null
@@ -947,6 +947,7 @@ fun LocalMusicScreen(
                                         },
                                         onSongLongPress = { song -> toggleDownloadSelection(song) },
                                         onSongMore = { song -> activeMenuSong = song },
+                                        songDropdownMenu = if (isDownloads) null else songDropdownMenu,
                                         onAlbumClick = { hero ->
                                             albumsForPage.firstOrNull { it.key == hero.key }?.let(openAlbum)
                                         },

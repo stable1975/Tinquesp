@@ -124,6 +124,8 @@ fun ArtistHeroPage(
     onSongClick: (List<Song>, Int) -> Unit,
     onSongLongPress: (Song) -> Unit,
     onSongMore: (Song) -> Unit,
+    /** The song's ⋮ menu (queue next, tag editor, …), drawn inside the row it opens from. */
+    songDropdownMenu: (@Composable (Song) -> Unit)? = null,
     onAlbumClick: (ArtistHeroAlbum) -> Unit,
     onOpenFolders: (() -> Unit)?,
     contentPadding: PaddingValues,
@@ -386,6 +388,7 @@ fun ArtistHeroPage(
                                         },
                                         onLongPress = { onSongLongPress(song) },
                                         onMore = { onSongMore(song) },
+                                        dropdownMenu = songDropdownMenu?.let { menu -> { menu(song) } },
                                     )
                                 }
                             }
@@ -406,6 +409,7 @@ fun ArtistHeroPage(
                                 },
                                 onLongPress = { onSongLongPress(song) },
                                 onMore = { onSongMore(song) },
+                                dropdownMenu = songDropdownMenu?.let { menu -> { menu(song) } },
                             )
                         }
                     }
@@ -691,6 +695,7 @@ private fun TopSongRow(
     onClick: () -> Unit,
     onLongPress: () -> Unit,
     onMore: () -> Unit,
+    dropdownMenu: (@Composable () -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(12.dp)
     Row(
@@ -735,6 +740,7 @@ private fun TopSongRow(
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more), tint = subtitleColor)
+            dropdownMenu?.invoke()
         }
     }
 }
