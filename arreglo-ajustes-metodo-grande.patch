@@ -1,0 +1,357 @@
+diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
+index 4434423..536ecf7 100644
+--- a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
++++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
+@@ -433,7 +433,6 @@ fun SettingsScreen(
+     val hiddenPlayerDetailsActions by AppSettings.hiddenPlayerDetailsActions.collectAsStateWithLifecycle()
+     val audioCutterEnabled by AppSettings.audioCutterEnabled.collectAsStateWithLifecycle()
+     val artworkBackdropBlurDp by AppSettings.artworkBackdropBlurDp.collectAsStateWithLifecycle()
+-    val playerArtworkFade by AppSettings.playerArtworkFadeFraction.collectAsStateWithLifecycle()
+     val keepScreenOn by AppSettings.keepScreenOn.collectAsStateWithLifecycle()
+     val keepScreenOnDuringLyrics by AppSettings.keepScreenOnDuringLyrics.collectAsStateWithLifecycle()
+     val showStatusBar by AppSettings.showStatusBar.collectAsStateWithLifecycle()
+@@ -594,17 +593,7 @@ fun SettingsScreen(
+             onSliderValueChange = AppSettings::setArtworkBackdropBlurDp,
+             activate = {},
+         ),
+-        SettingsSearchEntry(
+-            title = stringResource(R.string.player_artwork_fade),
+-            subtitle = stringResource(R.string.player_artwork_fade_subtitle),
+-            keywords = listOf("artwork", "gradient", "fade", "seam", "degradado", "carátula", "corte"),
+-            valueLabel = stringResource(R.string.player_artwork_fade_value, (playerArtworkFade * 100).roundToInt()),
+-            sliderValue = playerArtworkFade,
+-            sliderValueRange = MIN_PLAYER_ARTWORK_FADE..MAX_PLAYER_ARTWORK_FADE,
+-            sliderSteps = 59,
+-            onSliderValueChange = AppSettings::setPlayerArtworkFadeFraction,
+-            activate = {},
+-        ),
++        playerArtworkFadeSearchEntry(),
+         SettingsSearchEntry(stringResource(R.string.offline_mode), stringResource(R.string.offline_mode_subtitle), listOf("offline", "オフライン", "通信"), offlineMode) { AppSettings.setOfflineMode(!offlineMode) },
+         SettingsSearchEntry(
+             stringResource(R.string.youtube_music_enabled),
+@@ -2286,34 +2275,7 @@ fun SettingsScreen(
+             // The player's menu is a glass popup now, so its "artwork colour
+             // sheet" setting has nothing to colour and is hidden (its value is
+             // kept). Coloured glass, under Liquid Glass, is the closest look.
+-            RowDivider()
+-            SettingsRow(
+-                icon = Icons.Rounded.BlurOn,
+-                title = stringResource(R.string.artwork_backdrop_blur),
+-                subtitle = stringResource(R.string.artwork_backdrop_blur_subtitle),
+-                value = stringResource(R.string.artwork_backdrop_blur_value, artworkBackdropBlurDp.roundToInt()),
+-            )
+-            Slider(
+-                value = artworkBackdropBlurDp,
+-                onValueChange = AppSettings::setArtworkBackdropBlurDp,
+-                valueRange = 0f..MAX_PLAYER_ARTWORK_BLUR_DP,
+-                steps = 31,
+-                modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+-            )
+-            RowDivider()
+-            SettingsRow(
+-                icon = Icons.Rounded.BlurOn,
+-                title = stringResource(R.string.player_artwork_fade),
+-                subtitle = stringResource(R.string.player_artwork_fade_subtitle),
+-                value = stringResource(R.string.player_artwork_fade_value, (playerArtworkFade * 100).roundToInt()),
+-            )
+-            Slider(
+-                value = playerArtworkFade,
+-                onValueChange = AppSettings::setPlayerArtworkFadeFraction,
+-                valueRange = MIN_PLAYER_ARTWORK_FADE..MAX_PLAYER_ARTWORK_FADE,
+-                steps = 59,
+-                modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+-            )
++            PlayerArtworkBackdropRows()
+             RowDivider()
+             SettingsRow(
+                 icon = Icons.Rounded.Fullscreen,
+@@ -3279,108 +3241,7 @@ fun SettingsScreen(
+                     },
+                     onClick = { AppSettings.setAutoEmbedLyrics(!autoEmbedLyrics) },
+                 )
+-                run {
+-                    val autoStrictness by AppSettings.lyricsAutoStrictness.collectAsStateWithLifecycle()
+-                    val saveWordSync by AppSettings.lyricsSaveWordSync.collectAsStateWithLifecycle()
+-                    val levels = com.music.bitchord.data.lyrics.LyricsStrictness.entries
+-                    val current = levels.firstOrNull { it.name == autoStrictness } ?: com.music.bitchord.data.lyrics.LyricsStrictness.STANDARD
+-                    val manualForLocal by AppSettings.lyricsManualForLocal.collectAsStateWithLifecycle()
+-                    RowDivider()
+-                    SettingsRow(
+-                        icon = Icons.Rounded.Language,
+-                        title = stringResource(R.string.lyrics_manual_for_local_title),
+-                        subtitle = stringResource(R.string.lyrics_manual_for_local_subtitle),
+-                        trailing = {
+-                            Switch(
+-                                checked = manualForLocal,
+-                                onCheckedChange = AppSettings::setLyricsManualForLocal,
+-                                colors = SwitchDefaults.colors(
+-                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+-                                    checkedBorderColor = MaterialTheme.colorScheme.primary,
+-                                ),
+-                            )
+-                        },
+-                        onClick = { AppSettings.setLyricsManualForLocal(!manualForLocal) },
+-                    )
+-                    RowDivider()
+-                    val autoChoose by AppSettings.lyricsAutoChoose.collectAsStateWithLifecycle()
+-                    SettingsRow(
+-                        icon = Icons.Rounded.Language,
+-                        title = stringResource(R.string.lyrics_auto_choose_title),
+-                        subtitle = stringResource(R.string.lyrics_auto_choose_subtitle),
+-                        trailing = {
+-                            Switch(
+-                                checked = autoChoose,
+-                                onCheckedChange = AppSettings::setLyricsAutoChoose,
+-                                colors = SwitchDefaults.colors(
+-                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+-                                    checkedBorderColor = MaterialTheme.colorScheme.primary,
+-                                ),
+-                            )
+-                        },
+-                        onClick = { AppSettings.setLyricsAutoChoose(!autoChoose) },
+-                    )
+-                    RowDivider()
+-                    val batch by com.music.bitchord.data.lyrics.LyricsAutoChooseBatch.state.collectAsStateWithLifecycle()
+-                    SettingsRow(
+-                        icon = Icons.Rounded.Language,
+-                        title = stringResource(R.string.lyrics_auto_choose_all_title),
+-                        subtitle = when {
+-                            batch.running -> stringResource(
+-                                R.string.lyrics_auto_choose_all_running,
+-                                batch.done, batch.total, batch.chosen,
+-                            )
+-                            batch.total > 0 -> stringResource(
+-                                R.string.lyrics_auto_choose_all_done,
+-                                batch.chosen, batch.notFound, batch.skipped,
+-                            )
+-                            else -> stringResource(R.string.lyrics_auto_choose_all_subtitle)
+-                        },
+-                        trailing = if (batch.running) {
+-                            {
+-                                androidx.compose.material3.TextButton(
+-                                    onClick = { com.music.bitchord.data.lyrics.LyricsAutoChooseBatch.stop() },
+-                                ) { Text(stringResource(R.string.lyrics_auto_choose_all_stop)) }
+-                            }
+-                        } else {
+-                            null
+-                        },
+-                        onClick = { if (!batch.running) onAutoChooseAllLyrics() },
+-                    )
+-                    RowDivider()
+-                    SettingsRow(
+-                        icon = Icons.Rounded.Language,
+-                        title = stringResource(R.string.lyrics_auto_strictness_title),
+-                        subtitle = stringResource(R.string.lyrics_auto_strictness_subtitle),
+-                        value = stringResource(
+-                            when (current) {
+-                                com.music.bitchord.data.lyrics.LyricsStrictness.STRICT -> R.string.lyrics_strict_strict
+-                                com.music.bitchord.data.lyrics.LyricsStrictness.STANDARD -> R.string.lyrics_strict_standard
+-                                com.music.bitchord.data.lyrics.LyricsStrictness.LOOSE -> R.string.lyrics_strict_loose
+-                                com.music.bitchord.data.lyrics.LyricsStrictness.TITLE_ONLY -> R.string.lyrics_strict_title_only
+-                            },
+-                        ),
+-                        // Each tap steps to the next level, round.
+-                        onClick = { AppSettings.setLyricsAutoStrictness(levels[(current.ordinal + 1) % levels.size].name) },
+-                    )
+-                    RowDivider()
+-                    SettingsRow(
+-                        icon = Icons.Rounded.FileDownload,
+-                        title = stringResource(R.string.lyrics_save_word_sync_title),
+-                        subtitle = stringResource(R.string.lyrics_save_word_sync_subtitle),
+-                        trailing = {
+-                            Switch(
+-                                checked = saveWordSync,
+-                                onCheckedChange = AppSettings::setLyricsSaveWordSync,
+-                                colors = SwitchDefaults.colors(
+-                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+-                                    checkedBorderColor = MaterialTheme.colorScheme.primary,
+-                                ),
+-                            )
+-                        },
+-                        onClick = { AppSettings.setLyricsSaveWordSync(!saveWordSync) },
+-                    )
+-                }
++                LyricsLookupRows(onAutoChooseAllLyrics)
+                 RowDivider()
+                 SettingsRow(
+                     icon = Icons.Rounded.Language,
+@@ -6221,3 +6082,179 @@ private fun LyricsAiModelDialogsHost(openRequest: Int) {
+         )
+     }
+ }
++
++/**
++ * The player backdrop's blur and gradient-height rows. A separate function, as
++ * is the lyrics block below, because SettingsScreen is close to the JVM's limit
++ * of 64 KB of code per method and adding rows to it in place tips it over.
++ */
++@Composable
++private fun PlayerArtworkBackdropRows() {
++    val artworkBackdropBlurDp by AppSettings.artworkBackdropBlurDp.collectAsStateWithLifecycle()
++    val playerArtworkFade by AppSettings.playerArtworkFadeFraction.collectAsStateWithLifecycle()
++    Column {
++            RowDivider()
++            SettingsRow(
++                icon = Icons.Rounded.BlurOn,
++                title = stringResource(R.string.artwork_backdrop_blur),
++                subtitle = stringResource(R.string.artwork_backdrop_blur_subtitle),
++                value = stringResource(R.string.artwork_backdrop_blur_value, artworkBackdropBlurDp.roundToInt()),
++            )
++            Slider(
++                value = artworkBackdropBlurDp,
++                onValueChange = AppSettings::setArtworkBackdropBlurDp,
++                valueRange = 0f..MAX_PLAYER_ARTWORK_BLUR_DP,
++                steps = 31,
++                modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
++            )
++            RowDivider()
++            SettingsRow(
++                icon = Icons.Rounded.BlurOn,
++                title = stringResource(R.string.player_artwork_fade),
++                subtitle = stringResource(R.string.player_artwork_fade_subtitle),
++                value = stringResource(R.string.player_artwork_fade_value, (playerArtworkFade * 100).roundToInt()),
++            )
++            Slider(
++                value = playerArtworkFade,
++                onValueChange = AppSettings::setPlayerArtworkFadeFraction,
++                valueRange = MIN_PLAYER_ARTWORK_FADE..MAX_PLAYER_ARTWORK_FADE,
++                steps = 59,
++                modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
++            )
++    }
++}
++
++/** The "choose lyrics automatically" switch and the whole-library button. */
++@Composable
++private fun LyricsAutoChooseRows(onAutoChooseAllLyrics: () -> Unit) {
++    Column {
++                    val autoChoose by AppSettings.lyricsAutoChoose.collectAsStateWithLifecycle()
++                    SettingsRow(
++                        icon = Icons.Rounded.Language,
++                        title = stringResource(R.string.lyrics_auto_choose_title),
++                        subtitle = stringResource(R.string.lyrics_auto_choose_subtitle),
++                        trailing = {
++                            Switch(
++                                checked = autoChoose,
++                                onCheckedChange = AppSettings::setLyricsAutoChoose,
++                                colors = SwitchDefaults.colors(
++                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
++                                    checkedBorderColor = MaterialTheme.colorScheme.primary,
++                                ),
++                            )
++                        },
++                        onClick = { AppSettings.setLyricsAutoChoose(!autoChoose) },
++                    )
++                    RowDivider()
++                    val batch by com.music.bitchord.data.lyrics.LyricsAutoChooseBatch.state.collectAsStateWithLifecycle()
++                    SettingsRow(
++                        icon = Icons.Rounded.Language,
++                        title = stringResource(R.string.lyrics_auto_choose_all_title),
++                        subtitle = when {
++                            batch.running -> stringResource(
++                                R.string.lyrics_auto_choose_all_running,
++                                batch.done, batch.total, batch.chosen,
++                            )
++                            batch.total > 0 -> stringResource(
++                                R.string.lyrics_auto_choose_all_done,
++                                batch.chosen, batch.notFound, batch.skipped,
++                            )
++                            else -> stringResource(R.string.lyrics_auto_choose_all_subtitle)
++                        },
++                        trailing = if (batch.running) {
++                            {
++                                androidx.compose.material3.TextButton(
++                                    onClick = { com.music.bitchord.data.lyrics.LyricsAutoChooseBatch.stop() },
++                                ) { Text(stringResource(R.string.lyrics_auto_choose_all_stop)) }
++                            }
++                        } else {
++                            null
++                        },
++                        onClick = { if (!batch.running) onAutoChooseAllLyrics() },
++                    )
++                    RowDivider()
++    }
++}
++
++@Composable
++private fun playerArtworkFadeSearchEntry(): SettingsSearchEntry {
++    val playerArtworkFade by AppSettings.playerArtworkFadeFraction.collectAsStateWithLifecycle()
++    return SettingsSearchEntry(
++            title = stringResource(R.string.player_artwork_fade),
++            subtitle = stringResource(R.string.player_artwork_fade_subtitle),
++            keywords = listOf("artwork", "gradient", "fade", "seam", "degradado", "carátula", "corte"),
++            valueLabel = stringResource(R.string.player_artwork_fade_value, (playerArtworkFade * 100).roundToInt()),
++            sliderValue = playerArtworkFade,
++            sliderValueRange = MIN_PLAYER_ARTWORK_FADE..MAX_PLAYER_ARTWORK_FADE,
++            sliderSteps = 59,
++            onSliderValueChange = AppSettings::setPlayerArtworkFadeFraction,
++            activate = {},
++        )
++}
++
++/**
++ * The lyric lookup rows: choose by hand or automatically, how strict the match is,
++ * whether word timing is saved. Moved out of SettingsScreen, which is close to
++ * the JVM's limit of 64 KB of code per method.
++ */
++@Composable
++private fun LyricsLookupRows(onAutoChooseAllLyrics: () -> Unit) {
++    Column {
++                    val autoStrictness by AppSettings.lyricsAutoStrictness.collectAsStateWithLifecycle()
++                    val saveWordSync by AppSettings.lyricsSaveWordSync.collectAsStateWithLifecycle()
++                    val levels = com.music.bitchord.data.lyrics.LyricsStrictness.entries
++                    val current = levels.firstOrNull { it.name == autoStrictness } ?: com.music.bitchord.data.lyrics.LyricsStrictness.STANDARD
++                    val manualForLocal by AppSettings.lyricsManualForLocal.collectAsStateWithLifecycle()
++                    RowDivider()
++                    SettingsRow(
++                        icon = Icons.Rounded.Language,
++                        title = stringResource(R.string.lyrics_manual_for_local_title),
++                        subtitle = stringResource(R.string.lyrics_manual_for_local_subtitle),
++                        trailing = {
++                            Switch(
++                                checked = manualForLocal,
++                                onCheckedChange = AppSettings::setLyricsManualForLocal,
++                                colors = SwitchDefaults.colors(
++                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
++                                    checkedBorderColor = MaterialTheme.colorScheme.primary,
++                                ),
++                            )
++                        },
++                        onClick = { AppSettings.setLyricsManualForLocal(!manualForLocal) },
++                    )
++                    RowDivider()
++                    LyricsAutoChooseRows(onAutoChooseAllLyrics)
++                    SettingsRow(
++                        icon = Icons.Rounded.Language,
++                        title = stringResource(R.string.lyrics_auto_strictness_title),
++                        subtitle = stringResource(R.string.lyrics_auto_strictness_subtitle),
++                        value = stringResource(
++                            when (current) {
++                                com.music.bitchord.data.lyrics.LyricsStrictness.STRICT -> R.string.lyrics_strict_strict
++                                com.music.bitchord.data.lyrics.LyricsStrictness.STANDARD -> R.string.lyrics_strict_standard
++                                com.music.bitchord.data.lyrics.LyricsStrictness.LOOSE -> R.string.lyrics_strict_loose
++                                com.music.bitchord.data.lyrics.LyricsStrictness.TITLE_ONLY -> R.string.lyrics_strict_title_only
++                            },
++                        ),
++                        // Each tap steps to the next level, round.
++                        onClick = { AppSettings.setLyricsAutoStrictness(levels[(current.ordinal + 1) % levels.size].name) },
++                    )
++                    RowDivider()
++                    SettingsRow(
++                        icon = Icons.Rounded.FileDownload,
++                        title = stringResource(R.string.lyrics_save_word_sync_title),
++                        subtitle = stringResource(R.string.lyrics_save_word_sync_subtitle),
++                        trailing = {
++                            Switch(
++                                checked = saveWordSync,
++                                onCheckedChange = AppSettings::setLyricsSaveWordSync,
++                                colors = SwitchDefaults.colors(
++                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
++                                    checkedBorderColor = MaterialTheme.colorScheme.primary,
++                                ),
++                            )
++                        },
++                        onClick = { AppSettings.setLyricsSaveWordSync(!saveWordSync) },
++                    )
++    }
++}
