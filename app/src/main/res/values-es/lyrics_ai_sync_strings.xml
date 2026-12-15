@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyrics_ai_sync_offset_title">Ajuste de la sincronización con IA</string>
+    <string name="lyrics_ai_sync_offset_subtitle">Desplaza el tiempo de las letras generadas con IA. Si salen demasiado pronto, súbelo; si salen tarde, bájalo. Se aplica a las letras que generes a partir de ahora.</string>
+    <string name="lyrics_ai_sync_offset_value">%1$+d ms</string>
+</resources>

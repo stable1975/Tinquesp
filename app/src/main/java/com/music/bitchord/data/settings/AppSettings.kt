@@ -21,6 +21,9 @@ import java.util.UUID
 /** Maximum blur radius for the player-only artwork backdrop, in dp. */
 const val MAX_PLAYER_ARTWORK_BLUR_DP = 128f
 
+/** The range of the listener's correction to lyrics timed with AI, in ms. */
+const val MAX_LYRICS_AI_SYNC_OFFSET_MS = 1000
+
 /**
  * How much of the full-bleed player artwork's height dissolves into the
  * backdrop below it, as a share of that height. Higher starts the gradient
@@ -555,6 +558,12 @@ object AppSettings {
      * [lyricsManualForLocal] is on: off, lyrics are looked up on their own anyway.
      */
     val lyricsAutoChoose = MutableStateFlow(true)
+    /**
+     * Shifts the timing of lyrics generated with AI (Settings), in ms: positive shows
+     * them later, negative earlier. Added as they are generated, so it applies to
+     * lyrics generated from then on.
+     */
+    val lyricsAiSyncOffsetMs = MutableStateFlow(0)
     /** Settings shown as a list of categories, each opening on its own page. */
     val settingsByCategory = MutableStateFlow(false)
 
@@ -1250,6 +1259,8 @@ object AppSettings {
         lyricsKeepFurigana.value = prefs.getBoolean(KEY_LYRICS_KEEP_FURIGANA, false)
         lyricsManualForLocal.value = prefs.getBoolean(KEY_LYRICS_MANUAL_FOR_LOCAL, true)
         lyricsAutoChoose.value = prefs.getBoolean(KEY_LYRICS_AUTO_CHOOSE, true)
+        lyricsAiSyncOffsetMs.value = prefs.getInt(KEY_LYRICS_AI_SYNC_OFFSET_MS, 0)
+            .coerceIn(-MAX_LYRICS_AI_SYNC_OFFSET_MS, MAX_LYRICS_AI_SYNC_OFFSET_MS)
         settingsByCategory.value = prefs.getBoolean(KEY_SETTINGS_BY_CATEGORY, false)
         frostedPlayerDetails.value = prefs.getBoolean(KEY_FROSTED_PLAYER_DETAILS, true)
         frostedCompactLyrics.value = prefs.getBoolean(KEY_FROSTED_COMPACT_LYRICS, true)
@@ -1738,6 +1749,13 @@ object AppSettings {
     fun setLyricsKeepFurigana(value: Boolean) {
         lyricsKeepFurigana.value = value
         prefs.edit().putBoolean(KEY_LYRICS_KEEP_FURIGANA, value).apply()
+    }
+
+    fun setLyricsAiSyncOffsetMs(value: Int) {
+        val normalized = (Math.round(value / 50f) * 50)
+            .coerceIn(-MAX_LYRICS_AI_SYNC_OFFSET_MS, MAX_LYRICS_AI_SYNC_OFFSET_MS)
+        lyricsAiSyncOffsetMs.value = normalized
+        prefs.edit().putInt(KEY_LYRICS_AI_SYNC_OFFSET_MS, normalized).apply()
     }
 
     fun setLyricsAutoChoose(value: Boolean) {
@@ -3551,6 +3569,7 @@ object AppSettings {
     private const val KEY_LYRICS_KEEP_FURIGANA = "lyrics_keep_furigana"
     private const val KEY_LYRICS_MANUAL_FOR_LOCAL = "lyrics_manual_for_local"
     private const val KEY_LYRICS_AUTO_CHOOSE = "lyrics_auto_choose"
+    private const val KEY_LYRICS_AI_SYNC_OFFSET_MS = "lyrics_ai_sync_offset_ms"
     private const val KEY_SETTINGS_BY_CATEGORY = "settings_by_category"
     private const val KEY_FROSTED_PLAYER_DETAILS = "frosted_player_details"
     private const val KEY_FROSTED_COMPACT_LYRICS = "frosted_compact_lyrics"

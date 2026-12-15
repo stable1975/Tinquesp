@@ -173,6 +173,38 @@ object CtcForcedAligner {
         spans: List<TokenSpan>,
         frameDurationMs: Double,
         totalDurationMs: Long,
+    ): List<LyricLine> = buildSyncedLinesWith(mapped, spans, totalDurationMs) { frame -> frame * frameDurationMs }
+
+    /**
+     * As above, but every frame carries its own time: [frameStartMs] is where frame `i`
+     * starts on the song's timeline, and [lastFrameMs] is how long the last frame lasts.
+     *
+     * Dividing the song's length by the number of frames, as the version above does,
+     * assumes the frames run evenly over exactly that length. They don't: the length
+     * can include a stretch the model never heard, and the windows the audio is cut
+     * into drop or repeat a frame where they meet, so the error grows along the song
+     * and every line after the first minute lands early or late. Frames with their own
+     * times cannot drift.
+     */
+    fun buildSyncedLines(
+        mapped: LyricsG2pMapper.MappedLyrics,
+        spans: List<TokenSpan>,
+        frameStartMs: DoubleArray,
+        lastFrameMs: Double,
+        totalDurationMs: Long,
+    ): List<LyricLine> = buildSyncedLinesWith(mapped, spans, totalDurationMs) { frame ->
+        when {
+            frameStartMs.isEmpty() -> 0.0
+            frame < frameStartMs.size -> frameStartMs[frame.coerceAtLeast(0)]
+            else -> frameStartMs.last() + lastFrameMs * (frame - frameStartMs.size + 1)
+        }
+    }
+
+    private fun buildSyncedLinesWith(
+        mapped: LyricsG2pMapper.MappedLyrics,
+        spans: List<TokenSpan>,
+        totalDurationMs: Long,
+        timeAt: (Int) -> Double,
     ): List<LyricLine> {
         if (mapped.lines.isEmpty() || spans.size < mapped.tokenIds.size) return emptyList()
         val maxMs = totalDurationMs.coerceAtLeast(1_000L)
@@ -191,12 +223,12 @@ object CtcForcedAligner {
                 if (unit.tokenCount > 0) {
                     val firstSpan = spans[unit.tokenStartIndex]
                     val lastSpan = spans[unit.tokenStartIndex + unit.tokenCount - 1]
-                    rawStart = (firstSpan.startFrame * frameDurationMs).roundToLong()
-                    rawEnd = (lastSpan.endFrame * frameDurationMs).roundToLong()
+                    rawStart = timeAt(firstSpan.startFrame).roundToLong()
+                    rawEnd = timeAt(lastSpan.endFrame).roundToLong()
                 } else {
                     val nextTokenStart = line.units.drop(unitIdx + 1)
                         .firstOrNull { it.tokenCount > 0 }
-                        ?.let { (spans[it.tokenStartIndex].startFrame * frameDurationMs).roundToLong() }
+                        ?.let { timeAt(spans[it.tokenStartIndex].startFrame).roundToLong() }
                     rawStart = cursorMs
                     rawEnd = max(cursorMs + MIN_WORD_DURATION_MS, nextTokenStart ?: (cursorMs + MIN_WORD_DURATION_MS))
                 }

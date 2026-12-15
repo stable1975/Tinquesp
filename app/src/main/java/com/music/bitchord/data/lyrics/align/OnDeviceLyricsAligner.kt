@@ -11,6 +11,7 @@ import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.toEnhancedLrc
 import com.music.bitchord.data.lyrics.toLrc
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.playback.smart.AudioDecoder
@@ -46,6 +47,10 @@ object OnDeviceLyricsAligner {
     private const val CTC_OVERLAP_SAMPLES = 2 * SAMPLE_RATE_16K
     private const val CTC_STEP_SAMPLES = CTC_WINDOW_SAMPLES - CTC_OVERLAP_SAMPLES
     private const val MAX_TRACK_SECONDS = 720.0
+
+    /** What the model sees per output frame: a 400-sample receptive field every 320 samples (20 ms). */
+    private const val RECEPTIVE_FIELD_SAMPLES = 400
+    private const val NOMINAL_STEP_SAMPLES = 320.0
 
     enum class AlignMode {
         CTC_WORD_AI,
@@ -211,7 +216,11 @@ object OnDeviceLyricsAligner {
         val ortSession = OnDeviceLyricsAlignerModel.openSession(context) ?: return null
         var detectedVocabSize = 0
         val emissionChunks = ArrayList<FloatArray>(16)
+        val frameTimeChunks = ArrayList<DoubleArray>(16)
         var keptFramesTotal = 0
+        var stepMs = NOMINAL_STEP_SAMPLES * 1000.0 / SAMPLE_RATE_16K
+        // The listener's own correction for this model's lag, in ms (see Settings).
+        val syncOffsetMs = AppSettings.lyricsAiSyncOffsetMs.value.toDouble()
 
         try {
             val totalSamples = vocal16k.size
@@ -236,14 +245,24 @@ object OnDeviceLyricsAligner {
                 CtcForcedAligner.logSoftmaxInPlace(logits, numFrames, vocabSize)
 
                 val winDurSec = winLen.toDouble() / SAMPLE_RATE_16K
-                val winFrameSec = winDurSec / numFrames.toDouble()
+                // The distance between frames, in samples, measured from what the model gave
+                // back; it is 320 for this model and anything near it is taken as exactly that.
+                val stepSamples = if (numFrames > 1) {
+                    ((winLen - RECEPTIVE_FIELD_SAMPLES).toDouble() / (numFrames - 1))
+                        .takeUnless { kotlin.math.abs(it - NOMINAL_STEP_SAMPLES) < 1.0 }
+                        ?: NOMINAL_STEP_SAMPLES
+                } else {
+                    NOMINAL_STEP_SAMPLES
+                }
+                stepMs = stepSamples * 1000.0 / SAMPLE_RATE_16K
                 val keepStartSec = if (isFirst) 0.0 else (CTC_OVERLAP_SAMPLES * 0.5) / SAMPLE_RATE_16K
                 val keepEndSec = if (isLast) winDurSec + 1.0 else winDurSec - ((CTC_OVERLAP_SAMPLES * 0.5) / SAMPLE_RATE_16K)
 
                 var startFrame = -1
                 var endFrame = 0
                 for (f in 0 until numFrames) {
-                    val midSec = (f + 0.5) * winFrameSec
+                    // The middle of what frame f heard, counted from the window's start.
+                    val midSec = (f * stepSamples + RECEPTIVE_FIELD_SAMPLES / 2.0) / SAMPLE_RATE_16K
                     if (midSec >= keepStartSec && midSec < keepEndSec) {
                         if (startFrame < 0) startFrame = f
                         endFrame = f + 1
@@ -254,6 +273,14 @@ object OnDeviceLyricsAligner {
                     val kept = FloatArray(sliceLen)
                     System.arraycopy(logits, startFrame * vocabSize, kept, 0, sliceLen)
                     emissionChunks += kept
+                    // Each kept frame keeps its own time on the song's timeline (where it starts:
+                    // its middle less half a step), so nothing after it depends on how many
+                    // frames were kept before it.
+                    frameTimeChunks += DoubleArray(endFrame - startFrame) { i ->
+                        val frame = startFrame + i
+                        val startSample = winStart + frame * stepSamples + (RECEPTIVE_FIELD_SAMPLES - stepSamples) / 2.0
+                        max(0.0, startSample * 1000.0 / SAMPLE_RATE_16K + syncOffsetMs)
+                    }
                     keptFramesTotal += (endFrame - startFrame)
                 }
 
@@ -285,11 +312,17 @@ object OnDeviceLyricsAligner {
             blankId = 0,
         ) ?: return null
 
-        val frameDurationMs = totalDurationMs.toDouble() / keptFramesTotal.toDouble()
+        val frameStartMs = DoubleArray(keptFramesTotal)
+        var written = 0
+        for (chunk in frameTimeChunks) {
+            System.arraycopy(chunk, 0, frameStartMs, written, chunk.size)
+            written += chunk.size
+        }
         val lines = CtcForcedAligner.buildSyncedLines(
             mapped = mapped,
             spans = spans,
-            frameDurationMs = frameDurationMs,
+            frameStartMs = frameStartMs,
+            lastFrameMs = stepMs,
             totalDurationMs = totalDurationMs,
         )
         if (lines.isEmpty()) return null

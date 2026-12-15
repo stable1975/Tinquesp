@@ -206,6 +206,7 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.LocalLibraryTab
 import com.music.bitchord.data.settings.LauncherIcon
 import com.music.bitchord.data.settings.SeekButtonMode
+import com.music.bitchord.data.settings.MAX_LYRICS_AI_SYNC_OFFSET_MS
 import com.music.bitchord.data.settings.MAX_PLAYER_ARTWORK_BLUR_DP
 import com.music.bitchord.data.settings.MAX_PLAYER_ARTWORK_FADE
 import com.music.bitchord.data.settings.MIN_PLAYER_ARTWORK_FADE
@@ -6256,5 +6257,26 @@ private fun LyricsLookupRows(onAutoChooseAllLyrics: () -> Unit) {
                         },
                         onClick = { AppSettings.setLyricsSaveWordSync(!saveWordSync) },
                     )
+        RowDivider()
+        LyricsAiSyncOffsetRows()
     }
+}
+
+/** A correction, in ms, for lyrics timed with AI: the model's timing can run early or late. */
+@Composable
+private fun LyricsAiSyncOffsetRows() {
+    val offset by AppSettings.lyricsAiSyncOffsetMs.collectAsStateWithLifecycle()
+    SettingsRow(
+        icon = Icons.Rounded.Language,
+        title = stringResource(R.string.lyrics_ai_sync_offset_title),
+        subtitle = stringResource(R.string.lyrics_ai_sync_offset_subtitle),
+        value = stringResource(R.string.lyrics_ai_sync_offset_value, offset),
+    )
+    Slider(
+        value = offset.toFloat(),
+        onValueChange = { AppSettings.setLyricsAiSyncOffsetMs(it.roundToInt()) },
+        valueRange = -MAX_LYRICS_AI_SYNC_OFFSET_MS.toFloat()..MAX_LYRICS_AI_SYNC_OFFSET_MS.toFloat(),
+        steps = 2 * MAX_LYRICS_AI_SYNC_OFFSET_MS / 50 - 1,
+        modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+    )
 }

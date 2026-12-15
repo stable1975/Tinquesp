@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="lyrics_ai_sync_offset_title">AI sync offset</string>
+    <string name="lyrics_ai_sync_offset_subtitle">Shifts the timing of lyrics generated with AI. If they show up too early, raise it; too late, lower it. It applies to lyrics you generate from now on.</string>
+    <string name="lyrics_ai_sync_offset_value">%1$+d ms</string>
+</resources>
