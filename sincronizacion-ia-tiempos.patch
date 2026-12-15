@@ -1,0 +1,277 @@
+diff --git a/app/src/main/java/com/music/bitchord/data/lyrics/align/CtcForcedAligner.kt b/app/src/main/java/com/music/bitchord/data/lyrics/align/CtcForcedAligner.kt
+index 813cbac..fc75a42 100644
+--- a/app/src/main/java/com/music/bitchord/data/lyrics/align/CtcForcedAligner.kt
++++ b/app/src/main/java/com/music/bitchord/data/lyrics/align/CtcForcedAligner.kt
+@@ -173,6 +173,38 @@ object CtcForcedAligner {
+         spans: List<TokenSpan>,
+         frameDurationMs: Double,
+         totalDurationMs: Long,
++    ): List<LyricLine> = buildSyncedLinesWith(mapped, spans, totalDurationMs) { frame -> frame * frameDurationMs }
++
++    /**
++     * As above, but every frame carries its own time: [frameStartMs] is where frame `i`
++     * starts on the song's timeline, and [lastFrameMs] is how long the last frame lasts.
++     *
++     * Dividing the song's length by the number of frames, as the version above does,
++     * assumes the frames run evenly over exactly that length. They don't: the length
++     * can include a stretch the model never heard, and the windows the audio is cut
++     * into drop or repeat a frame where they meet, so the error grows along the song
++     * and every line after the first minute lands early or late. Frames with their own
++     * times cannot drift.
++     */
++    fun buildSyncedLines(
++        mapped: LyricsG2pMapper.MappedLyrics,
++        spans: List<TokenSpan>,
++        frameStartMs: DoubleArray,
++        lastFrameMs: Double,
++        totalDurationMs: Long,
++    ): List<LyricLine> = buildSyncedLinesWith(mapped, spans, totalDurationMs) { frame ->
++        when {
++            frameStartMs.isEmpty() -> 0.0
++            frame < frameStartMs.size -> frameStartMs[frame.coerceAtLeast(0)]
++            else -> frameStartMs.last() + lastFrameMs * (frame - frameStartMs.size + 1)
++        }
++    }
++
++    private fun buildSyncedLinesWith(
++        mapped: LyricsG2pMapper.MappedLyrics,
++        spans: List<TokenSpan>,
++        totalDurationMs: Long,
++        timeAt: (Int) -> Double,
+     ): List<LyricLine> {
+         if (mapped.lines.isEmpty() || spans.size < mapped.tokenIds.size) return emptyList()
+         val maxMs = totalDurationMs.coerceAtLeast(1_000L)
+@@ -191,12 +223,12 @@ object CtcForcedAligner {
+                 if (unit.tokenCount > 0) {
+                     val firstSpan = spans[unit.tokenStartIndex]
+                     val lastSpan = spans[unit.tokenStartIndex + unit.tokenCount - 1]
+-                    rawStart = (firstSpan.startFrame * frameDurationMs).roundToLong()
+-                    rawEnd = (lastSpan.endFrame * frameDurationMs).roundToLong()
++                    rawStart = timeAt(firstSpan.startFrame).roundToLong()
++                    rawEnd = timeAt(lastSpan.endFrame).roundToLong()
+                 } else {
+                     val nextTokenStart = line.units.drop(unitIdx + 1)
+                         .firstOrNull { it.tokenCount > 0 }
+-                        ?.let { (spans[it.tokenStartIndex].startFrame * frameDurationMs).roundToLong() }
++                        ?.let { timeAt(spans[it.tokenStartIndex].startFrame).roundToLong() }
+                     rawStart = cursorMs
+                     rawEnd = max(cursorMs + MIN_WORD_DURATION_MS, nextTokenStart ?: (cursorMs + MIN_WORD_DURATION_MS))
+                 }
+diff --git a/app/src/main/java/com/music/bitchord/data/lyrics/align/OnDeviceLyricsAligner.kt b/app/src/main/java/com/music/bitchord/data/lyrics/align/OnDeviceLyricsAligner.kt
+index b368cbc..b0acb6a 100644
+--- a/app/src/main/java/com/music/bitchord/data/lyrics/align/OnDeviceLyricsAligner.kt
++++ b/app/src/main/java/com/music/bitchord/data/lyrics/align/OnDeviceLyricsAligner.kt
+@@ -11,6 +11,7 @@ import com.music.bitchord.data.lyrics.LyricLine
+ import com.music.bitchord.data.lyrics.toEnhancedLrc
+ import com.music.bitchord.data.lyrics.toLrc
+ import com.music.bitchord.data.model.Song
++import com.music.bitchord.data.settings.AppSettings
+ import com.music.bitchord.data.model.durationMillis
+ import com.music.bitchord.playback.AudioCache
+ import com.music.bitchord.playback.smart.AudioDecoder
+@@ -47,6 +48,10 @@ object OnDeviceLyricsAligner {
+     private const val CTC_STEP_SAMPLES = CTC_WINDOW_SAMPLES - CTC_OVERLAP_SAMPLES
+     private const val MAX_TRACK_SECONDS = 720.0
+ 
++    /** What the model sees per output frame: a 400-sample receptive field every 320 samples (20 ms). */
++    private const val RECEPTIVE_FIELD_SAMPLES = 400
++    private const val NOMINAL_STEP_SAMPLES = 320.0
++
+     enum class AlignMode {
+         CTC_WORD_AI,
+         VOCAL_VAD_LINE,
+@@ -211,7 +216,11 @@ object OnDeviceLyricsAligner {
+         val ortSession = OnDeviceLyricsAlignerModel.openSession(context) ?: return null
+         var detectedVocabSize = 0
+         val emissionChunks = ArrayList<FloatArray>(16)
++        val frameTimeChunks = ArrayList<DoubleArray>(16)
+         var keptFramesTotal = 0
++        var stepMs = NOMINAL_STEP_SAMPLES * 1000.0 / SAMPLE_RATE_16K
++        // The listener's own correction for this model's lag, in ms (see Settings).
++        val syncOffsetMs = AppSettings.lyricsAiSyncOffsetMs.value.toDouble()
+ 
+         try {
+             val totalSamples = vocal16k.size
+@@ -236,14 +245,24 @@ object OnDeviceLyricsAligner {
+                 CtcForcedAligner.logSoftmaxInPlace(logits, numFrames, vocabSize)
+ 
+                 val winDurSec = winLen.toDouble() / SAMPLE_RATE_16K
+-                val winFrameSec = winDurSec / numFrames.toDouble()
++                // The distance between frames, in samples, measured from what the model gave
++                // back; it is 320 for this model and anything near it is taken as exactly that.
++                val stepSamples = if (numFrames > 1) {
++                    ((winLen - RECEPTIVE_FIELD_SAMPLES).toDouble() / (numFrames - 1))
++                        .takeUnless { kotlin.math.abs(it - NOMINAL_STEP_SAMPLES) < 1.0 }
++                        ?: NOMINAL_STEP_SAMPLES
++                } else {
++                    NOMINAL_STEP_SAMPLES
++                }
++                stepMs = stepSamples * 1000.0 / SAMPLE_RATE_16K
+                 val keepStartSec = if (isFirst) 0.0 else (CTC_OVERLAP_SAMPLES * 0.5) / SAMPLE_RATE_16K
+                 val keepEndSec = if (isLast) winDurSec + 1.0 else winDurSec - ((CTC_OVERLAP_SAMPLES * 0.5) / SAMPLE_RATE_16K)
+ 
+                 var startFrame = -1
+                 var endFrame = 0
+                 for (f in 0 until numFrames) {
+-                    val midSec = (f + 0.5) * winFrameSec
++                    // The middle of what frame f heard, counted from the window's start.
++                    val midSec = (f * stepSamples + RECEPTIVE_FIELD_SAMPLES / 2.0) / SAMPLE_RATE_16K
+                     if (midSec >= keepStartSec && midSec < keepEndSec) {
+                         if (startFrame < 0) startFrame = f
+                         endFrame = f + 1
+@@ -254,6 +273,14 @@ object OnDeviceLyricsAligner {
+                     val kept = FloatArray(sliceLen)
+                     System.arraycopy(logits, startFrame * vocabSize, kept, 0, sliceLen)
+                     emissionChunks += kept
++                    // Each kept frame keeps its own time on the song's timeline (where it starts:
++                    // its middle less half a step), so nothing after it depends on how many
++                    // frames were kept before it.
++                    frameTimeChunks += DoubleArray(endFrame - startFrame) { i ->
++                        val frame = startFrame + i
++                        val startSample = winStart + frame * stepSamples + (RECEPTIVE_FIELD_SAMPLES - stepSamples) / 2.0
++                        max(0.0, startSample * 1000.0 / SAMPLE_RATE_16K + syncOffsetMs)
++                    }
+                     keptFramesTotal += (endFrame - startFrame)
+                 }
+ 
+@@ -285,11 +312,17 @@ object OnDeviceLyricsAligner {
+             blankId = 0,
+         ) ?: return null
+ 
+-        val frameDurationMs = totalDurationMs.toDouble() / keptFramesTotal.toDouble()
++        val frameStartMs = DoubleArray(keptFramesTotal)
++        var written = 0
++        for (chunk in frameTimeChunks) {
++            System.arraycopy(chunk, 0, frameStartMs, written, chunk.size)
++            written += chunk.size
++        }
+         val lines = CtcForcedAligner.buildSyncedLines(
+             mapped = mapped,
+             spans = spans,
+-            frameDurationMs = frameDurationMs,
++            frameStartMs = frameStartMs,
++            lastFrameMs = stepMs,
+             totalDurationMs = totalDurationMs,
+         )
+         if (lines.isEmpty()) return null
+diff --git a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
+index f30a415..2b465f0 100644
+--- a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
++++ b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
+@@ -21,6 +21,9 @@ import java.util.UUID
+ /** Maximum blur radius for the player-only artwork backdrop, in dp. */
+ const val MAX_PLAYER_ARTWORK_BLUR_DP = 128f
+ 
++/** The range of the listener's correction to lyrics timed with AI, in ms. */
++const val MAX_LYRICS_AI_SYNC_OFFSET_MS = 1000
++
+ /**
+  * How much of the full-bleed player artwork's height dissolves into the
+  * backdrop below it, as a share of that height. Higher starts the gradient
+@@ -555,6 +558,12 @@ object AppSettings {
+      * [lyricsManualForLocal] is on: off, lyrics are looked up on their own anyway.
+      */
+     val lyricsAutoChoose = MutableStateFlow(true)
++    /**
++     * Shifts the timing of lyrics generated with AI (Settings), in ms: positive shows
++     * them later, negative earlier. Added as they are generated, so it applies to
++     * lyrics generated from then on.
++     */
++    val lyricsAiSyncOffsetMs = MutableStateFlow(0)
+     /** Settings shown as a list of categories, each opening on its own page. */
+     val settingsByCategory = MutableStateFlow(false)
+ 
+@@ -1250,6 +1259,8 @@ object AppSettings {
+         lyricsKeepFurigana.value = prefs.getBoolean(KEY_LYRICS_KEEP_FURIGANA, false)
+         lyricsManualForLocal.value = prefs.getBoolean(KEY_LYRICS_MANUAL_FOR_LOCAL, true)
+         lyricsAutoChoose.value = prefs.getBoolean(KEY_LYRICS_AUTO_CHOOSE, true)
++        lyricsAiSyncOffsetMs.value = prefs.getInt(KEY_LYRICS_AI_SYNC_OFFSET_MS, 0)
++            .coerceIn(-MAX_LYRICS_AI_SYNC_OFFSET_MS, MAX_LYRICS_AI_SYNC_OFFSET_MS)
+         settingsByCategory.value = prefs.getBoolean(KEY_SETTINGS_BY_CATEGORY, false)
+         frostedPlayerDetails.value = prefs.getBoolean(KEY_FROSTED_PLAYER_DETAILS, true)
+         frostedCompactLyrics.value = prefs.getBoolean(KEY_FROSTED_COMPACT_LYRICS, true)
+@@ -1740,6 +1751,13 @@ object AppSettings {
+         prefs.edit().putBoolean(KEY_LYRICS_KEEP_FURIGANA, value).apply()
+     }
+ 
++    fun setLyricsAiSyncOffsetMs(value: Int) {
++        val normalized = (Math.round(value / 50f) * 50)
++            .coerceIn(-MAX_LYRICS_AI_SYNC_OFFSET_MS, MAX_LYRICS_AI_SYNC_OFFSET_MS)
++        lyricsAiSyncOffsetMs.value = normalized
++        prefs.edit().putInt(KEY_LYRICS_AI_SYNC_OFFSET_MS, normalized).apply()
++    }
++
+     fun setLyricsAutoChoose(value: Boolean) {
+         lyricsAutoChoose.value = value
+         prefs.edit().putBoolean(KEY_LYRICS_AUTO_CHOOSE, value).apply()
+@@ -3551,6 +3569,7 @@ object AppSettings {
+     private const val KEY_LYRICS_KEEP_FURIGANA = "lyrics_keep_furigana"
+     private const val KEY_LYRICS_MANUAL_FOR_LOCAL = "lyrics_manual_for_local"
+     private const val KEY_LYRICS_AUTO_CHOOSE = "lyrics_auto_choose"
++    private const val KEY_LYRICS_AI_SYNC_OFFSET_MS = "lyrics_ai_sync_offset_ms"
+     private const val KEY_SETTINGS_BY_CATEGORY = "settings_by_category"
+     private const val KEY_FROSTED_PLAYER_DETAILS = "frosted_player_details"
+     private const val KEY_FROSTED_COMPACT_LYRICS = "frosted_compact_lyrics"
+diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
+index 536ecf7..b90e7a9 100644
+--- a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
++++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
+@@ -206,6 +206,7 @@ import com.music.bitchord.data.settings.AppSettings
+ import com.music.bitchord.data.settings.LocalLibraryTab
+ import com.music.bitchord.data.settings.LauncherIcon
+ import com.music.bitchord.data.settings.SeekButtonMode
++import com.music.bitchord.data.settings.MAX_LYRICS_AI_SYNC_OFFSET_MS
+ import com.music.bitchord.data.settings.MAX_PLAYER_ARTWORK_BLUR_DP
+ import com.music.bitchord.data.settings.MAX_PLAYER_ARTWORK_FADE
+ import com.music.bitchord.data.settings.MIN_PLAYER_ARTWORK_FADE
+@@ -6256,5 +6257,26 @@ private fun LyricsLookupRows(onAutoChooseAllLyrics: () -> Unit) {
+                         },
+                         onClick = { AppSettings.setLyricsSaveWordSync(!saveWordSync) },
+                     )
++        RowDivider()
++        LyricsAiSyncOffsetRows()
+     }
+ }
++
++/** A correction, in ms, for lyrics timed with AI: the model's timing can run early or late. */
++@Composable
++private fun LyricsAiSyncOffsetRows() {
++    val offset by AppSettings.lyricsAiSyncOffsetMs.collectAsStateWithLifecycle()
++    SettingsRow(
++        icon = Icons.Rounded.Language,
++        title = stringResource(R.string.lyrics_ai_sync_offset_title),
++        subtitle = stringResource(R.string.lyrics_ai_sync_offset_subtitle),
++        value = stringResource(R.string.lyrics_ai_sync_offset_value, offset),
++    )
++    Slider(
++        value = offset.toFloat(),
++        onValueChange = { AppSettings.setLyricsAiSyncOffsetMs(it.roundToInt()) },
++        valueRange = -MAX_LYRICS_AI_SYNC_OFFSET_MS.toFloat()..MAX_LYRICS_AI_SYNC_OFFSET_MS.toFloat(),
++        steps = 2 * MAX_LYRICS_AI_SYNC_OFFSET_MS / 50 - 1,
++        modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
++    )
++}
+diff --git a/app/src/main/res/values-es/lyrics_ai_sync_strings.xml b/app/src/main/res/values-es/lyrics_ai_sync_strings.xml
+new file mode 100644
+index 0000000..d5ea0b1
+--- /dev/null
++++ b/app/src/main/res/values-es/lyrics_ai_sync_strings.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="lyrics_ai_sync_offset_title">Ajuste de la sincronización con IA</string>
++    <string name="lyrics_ai_sync_offset_subtitle">Desplaza el tiempo de las letras generadas con IA. Si salen demasiado pronto, súbelo; si salen tarde, bájalo. Se aplica a las letras que generes a partir de ahora.</string>
++    <string name="lyrics_ai_sync_offset_value">%1$+d ms</string>
++</resources>
+diff --git a/app/src/main/res/values/lyrics_ai_sync_strings.xml b/app/src/main/res/values/lyrics_ai_sync_strings.xml
+new file mode 100644
+index 0000000..07fddf9
+--- /dev/null
++++ b/app/src/main/res/values/lyrics_ai_sync_strings.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
++    <string name="lyrics_ai_sync_offset_title">AI sync offset</string>
++    <string name="lyrics_ai_sync_offset_subtitle">Shifts the timing of lyrics generated with AI. If they show up too early, raise it; too late, lower it. It applies to lyrics you generate from now on.</string>
++    <string name="lyrics_ai_sync_offset_value">%1$+d ms</string>
++</resources>
