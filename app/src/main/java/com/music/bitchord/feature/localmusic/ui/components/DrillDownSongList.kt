@@ -169,7 +169,7 @@ fun DrillDownHeader(
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val coverPress = if (editCover != null) {
         Modifier.pointerInput(editCover) {
-            androidx.compose.foundation.gestures.detectTapGestures(
+            detectTapGestures(
                 onLongPress = {
                     haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                     editCover()
