@@ -113,6 +113,7 @@ import coil3.compose.AsyncImage
 import com.music.bitchord.R
 import com.music.bitchord.data.model.CARD_ART_PX
 import com.music.bitchord.data.model.HEADER_ART_PX
+import com.music.bitchord.data.model.PLAYER_ART_PX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.durationMillis
@@ -577,10 +578,19 @@ fun DrillDownSongList(
         if (!fullScreenArtwork) {
             null
         } else {
-            artworkUrl
-                ?.takeIf { it.isNotBlank() && it != "favorites" }
-                ?.artworkAt(HEADER_ART_PX)
-                ?: songs.firstNotNullOfOrNull { it.artworkAt(HEADER_ART_PX) }
+            val given = artworkUrl?.takeIf { it.isNotBlank() && it != "favorites" }
+            val givenIsRemote = given != null && (given.startsWith("http://") || given.startsWith("https://"))
+            if (givenIsRemote) {
+                given.artworkAt(HEADER_ART_PX)
+            } else {
+                // A local album's art, as the library hands it over, is the small
+                // MediaStore thumbnail: fine for a grid card, a blur drawn across a
+                // whole page — and it can be the cover from before a new one was set.
+                // The songs' own cover is read from the file at the size the player
+                // uses, so this page shows what the player shows (and shares its cache).
+                songs.firstNotNullOfOrNull { it.artworkAt(PLAYER_ART_PX) }
+                    ?: given?.artworkAt(HEADER_ART_PX)
+            }
         }
     }
     val artworkPalette = rememberArtworkPalette(
