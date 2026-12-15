@@ -6,6 +6,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.settings.AppSettings
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -37,6 +38,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 object LyricsAutoChoose {
     /** The least a result's [LyricsCandidate.match] may be to be taken without asking. */
     private const val MIN_MATCH = 0.8f
+
+    /**
+     * What a result must show on top of [MIN_MATCH]. The score is worked out only
+     * from the details a source gives, so a result with no artist, or no length,
+     * can reach 100% on its title alone: "Herido" by one band has to be told from
+     * a "Herido" by another, and a name shared by two songs says nothing about
+     * which these lyrics belong to.
+     */
+    private const val MIN_TITLE_SIMILARITY = 0.8f
+    private const val MIN_ARTIST_SIMILARITY = 0.6f
+    private const val MAX_DURATION_GAP_SEC = 6
 
     /** Matches this close to the best one count as equally good, so timing can decide. */
     private const val TIE_BAND = 0.05f
@@ -116,7 +128,7 @@ object LyricsAutoChoose {
             // Whatever arrived before it failed is still worth choosing from.
         }
 
-        val chosen = best(found)
+        val chosen = best(found, title, artist, durationMs)
         if (chosen == null) {
             // Nothing found may only mean the sources were unreachable; don't remember a miss then.
             if (found.isNotEmpty()) markMissed(key)
@@ -137,9 +149,9 @@ object LyricsAutoChoose {
         return override
     }
 
-    /** The candidate to take among [candidates], or null if none matches the song well enough. */
-    internal fun best(candidates: List<LyricsCandidate>): LyricsCandidate? {
-        val pool = candidates.filter { it.match >= MIN_MATCH && it.lines.isNotEmpty() }
+    /** The candidate to take among [candidates] for this song, or null if none is surely its lyrics. */
+    internal fun best(candidates: List<LyricsCandidate>, title: String, artist: String, durationMs: Long): LyricsCandidate? {
+        val pool = candidates.filter { accepts(it, title, artist, durationMs) }
         if (pool.isEmpty()) return null
         val top = pool.maxOf { it.match }
         val wordFirst = AppSettings.prioritizeSyllableSync.value
@@ -154,6 +166,74 @@ object LyricsAutoChoose {
             .sortedWith(compareByDescending<LyricsCandidate> { timing(it) }.thenBy { priority(it) }.thenByDescending { it.match })
             .first()
     }
+
+    /**
+     * Whether [c] is certainly this song's lyrics: a close title, the same artist
+     * (when the song has one), a length that agrees (or, with none given, lyrics that
+     * fit inside the song), and words in the song's own alphabet.
+     */
+    private fun accepts(c: LyricsCandidate, title: String, artist: String, durationMs: Long): Boolean {
+        if (c.match < MIN_MATCH || c.lines.isEmpty()) return false
+        if (LyricsCatalog.similarity(title, c.title) < MIN_TITLE_SIMILARITY) return false
+        val artistKnown = isKnownArtist(artist)
+        if (artistKnown &&
+            (c.artist.isBlank() || LyricsCatalog.similarity(artist, c.artist) < MIN_ARTIST_SIMILARITY)
+        ) {
+            return false
+        }
+        val songSec = (durationMs / 1000).toInt()
+        if (c.durationSec > 0) {
+            if (abs(c.durationSec - songSec) > MAX_DURATION_GAP_SEC) return false
+        } else if (!artistKnown || !LyricsCatalog.plausibleFor(c.lines, durationMs)) {
+            // No length to check: only an artist match, and lyrics that end inside the song, will do.
+            return false
+        }
+        return !lyricsLookWrongFor(title, artist, c.lines)
+    }
+
+    private fun isKnownArtist(artist: String): Boolean =
+        artist.isNotBlank() && !artist.equals("Unknown Artist", ignoreCase = true) && artist != "<unknown>"
+
+    /**
+     * Whether [lines] are in another alphabet than the song they were chosen for: a
+     * Spanish or English song whose "lyrics" are mostly Japanese, Korean, Chinese,
+     * Cyrillic or Arabic is another song's, whatever its title. A song that is itself
+     * in such an alphabet is never flagged.
+     */
+    internal fun lyricsLookWrongFor(title: String, artist: String, lines: List<LyricLine>): Boolean {
+        if (foreignShare("$title $artist") >= FOREIGN_SONG_SHARE) return false
+        val sample = lines.asSequence().take(SAMPLE_LINES).joinToString(" ") { it.text }
+        return foreignShare(sample) > FOREIGN_LYRICS_SHARE
+    }
+
+    /** The share of the letters in [text] that are not in the Latin alphabet. */
+    private fun foreignShare(text: String): Float {
+        var letters = 0
+        var foreign = 0
+        text.codePoints().forEach { cp ->
+            if (Character.isLetter(cp)) {
+                letters++
+                if (Character.UnicodeScript.of(cp) in FOREIGN_SCRIPTS) foreign++
+            }
+        }
+        return if (letters == 0) 0f else foreign.toFloat() / letters
+    }
+
+    private val FOREIGN_SCRIPTS = setOf(
+        Character.UnicodeScript.HAN,
+        Character.UnicodeScript.HIRAGANA,
+        Character.UnicodeScript.KATAKANA,
+        Character.UnicodeScript.HANGUL,
+        Character.UnicodeScript.CYRILLIC,
+        Character.UnicodeScript.ARABIC,
+        Character.UnicodeScript.HEBREW,
+        Character.UnicodeScript.THAI,
+        Character.UnicodeScript.DEVANAGARI,
+        Character.UnicodeScript.GREEK,
+    )
+    private const val FOREIGN_SONG_SHARE = 0.2f
+    private const val FOREIGN_LYRICS_SHARE = 0.4f
+    private const val SAMPLE_LINES = 60
 
     private fun missedRecently(key: String): Boolean {
         val at = prefs?.getLong(key, 0L) ?: 0L
@@ -226,6 +306,11 @@ object LyricsAutoChooseBatch {
             val key = LyricsOverrideStore.keyFor(song.videoId, song.localUri)
             val target = song.localUri ?: song.localPath
             val durationMs = song.durationMillis()
+            // A pick made earlier in another song's alphabet (Japanese lyrics on a Spanish
+            // song) is cleared, and the song gets looked up again like any other.
+            LyricsOverrideStore.lines(key)?.let { (_, saved) ->
+                if (LyricsAutoChoose.lyricsLookWrongFor(song.title, song.artist, saved)) LyricsOverrideStore.clear(key)
+            }
             when {
                 LyricsOverrideStore.get(key) != null -> skipped = true
                 durationMs <= 0L -> skipped = true
