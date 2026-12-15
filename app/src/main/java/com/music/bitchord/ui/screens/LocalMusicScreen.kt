@@ -978,6 +978,9 @@ fun LocalMusicScreen(
                                             )
                                         }
                                     } else null,
+                                    // Long-press an album's cover to change it for every song in it.
+                                    com.music.bitchord.feature.localmusic.ui.components.LocalAlbumCoverSongs provides
+                                        (if (isAlbumPage) key.songs else null),
                                 ) {
                                 SelectionScopeEffect(key = key, songs = key.songs)
                                 DrillDownSongList(

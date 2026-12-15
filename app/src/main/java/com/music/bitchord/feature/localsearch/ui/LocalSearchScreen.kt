@@ -315,6 +315,8 @@ fun LocalSearchScreen(
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.music.bitchord.feature.localmusic.ui.components.LocalDrillDownHeaderExtra provides libraryChip,
                     com.music.bitchord.feature.localmusic.ui.components.LocalDrillDownActionExtra provides libraryAction,
+                    com.music.bitchord.feature.localmusic.ui.components.LocalAlbumCoverSongs provides
+                        (if (isDrillDownAlbum) drillDownSongs else null),
                 ) {
                 DrillDownSongList(
                 label = drillDownLabel ?: "",

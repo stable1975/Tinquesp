@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="album_cover_dialog_title">Change the album cover</string>
+    <string name="album_cover_dialog_body">The picture you choose becomes the cover of all %1$d songs in this album and is saved inside their files.</string>
+    <string name="album_cover_choose">Choose image</string>
+    <string name="album_cover_saving">Saving the cover in %1$d songs…</string>
+    <string name="album_cover_done_all">Cover saved in %1$d songs</string>
+    <string name="album_cover_done_some">Cover saved in %1$d of %2$d songs</string>
+    <string name="album_cover_failed">Couldn\'t save the cover</string>
+</resources>

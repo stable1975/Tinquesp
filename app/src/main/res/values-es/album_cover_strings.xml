@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="album_cover_dialog_title">Cambiar la carátula del álbum</string>
+    <string name="album_cover_dialog_body">La imagen que elijas será la carátula de las %1$d canciones de este álbum y se guardará dentro de sus archivos.</string>
+    <string name="album_cover_choose">Elegir imagen</string>
+    <string name="album_cover_saving">Guardando la carátula en %1$d canciones…</string>
+    <string name="album_cover_done_all">Carátula guardada en %1$d canciones</string>
+    <string name="album_cover_done_some">Carátula guardada en %1$d de %2$d canciones</string>
+    <string name="album_cover_failed">No se pudo guardar la carátula</string>
+</resources>

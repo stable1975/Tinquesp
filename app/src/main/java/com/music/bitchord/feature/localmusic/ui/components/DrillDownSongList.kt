@@ -163,6 +163,21 @@ fun DrillDownHeader(
     palette: ArtworkPalette? = null,
     modifier: Modifier = Modifier,
 ) {
+    // On an album page, long-press the cover to give the whole album a new one.
+    val editCover = rememberAlbumCoverEditor(LocalAlbumCoverSongs.current)
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val coverPress = if (editCover != null) {
+        Modifier.pointerInput(editCover) {
+            androidx.compose.foundation.gestures.detectTapGestures(
+                onLongPress = {
+                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    editCover()
+                },
+            )
+        }
+    } else {
+        Modifier
+    }
     if (fullScreenArtwork && artHeight != null && palette != null) {
         FullScreenCollectionHeader(
             label = label,
@@ -170,7 +185,7 @@ fun DrillDownHeader(
             isPlaylist = isPlaylist || label.equals("Favorites", ignoreCase = true) || artworkUrl == "favorites",
             artHeight = artHeight,
             palette = palette,
-            modifier = modifier,
+            modifier = modifier.then(coverPress),
         )
     } else {
         CompactDrillDownHeader(
@@ -179,7 +194,7 @@ fun DrillDownHeader(
             songs = songs,
             isArtist = isArtist,
             onBack = onBack,
-            modifier = modifier,
+            modifier = modifier.then(coverPress),
         )
     }
 }
