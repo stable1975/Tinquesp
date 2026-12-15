@@ -1,5 +1,6 @@
 package com.music.bitchord.feature.localmusic.ui.components
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.collectAsState
 import com.music.bitchord.data.settings.GridKind
 import com.music.bitchord.ui.components.ScaledGridCells
