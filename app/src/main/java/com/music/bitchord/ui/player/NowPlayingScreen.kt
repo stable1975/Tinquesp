@@ -1737,6 +1737,13 @@ fun NowPlayingScreen(
         displayedArtUrl
     }
     var artLoaded by remember(requestedArtUrl) { mutableStateOf(false) }
+    // The last cover that finished loading, kept across tracks. Skipping to the next
+    // song swaps the cover's model, and until the new one has loaded the sleeve had
+    // nothing to draw: the old cover vanished, an empty tile with a note showed for
+    // however long the new one took, and then it faded in. Holding the old one meanwhile
+    // makes it a cross-fade from one cover to the next. Dropped as soon as a track turns
+    // out to have no cover, so a song without one never wears the previous song's.
+    var previousArt by remember { mutableStateOf<Painter?>(null) }
     /**
      * Which go at this cover we are on, and the reason there is more than one.
      *
@@ -2633,13 +2640,13 @@ fun NowPlayingScreen(
                         }
                         .graphicsLayer {
                             val shown = sleeveShown()
-                            shadowElevation = if (artLoaded) {
+                            shadowElevation = if (artLoaded || previousArt != null) {
                                 10.dp.toPx() * (1f - 2f * shown).coerceAtLeast(0f) * dockT()
                             } else {
                                 0f
                             }
                             shape = dockFrame.cornerShape(sleeveCorner())
-                            clip = artLoaded
+                            clip = artLoaded || previousArt != null
                         }
                         .graphicsLayer {
                             shape = dockFrame.cornerShape(sleeveCorner())
@@ -2712,7 +2719,7 @@ fun NowPlayingScreen(
                             .background(Color.Black.copy(alpha = 0.18f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (!artLoaded && !canvasRendered) {
+                        if (!artLoaded && !canvasRendered && previousArt == null) {
                             Icon(
                                 imageVector = BitChordIcons.MusicNote,
                                 contentDescription = null,
@@ -2733,6 +2740,7 @@ fun NowPlayingScreen(
                                 model = previewRequest,
                                 contentDescription = null,
                                 contentScale = sleeveContentScale,
+                                placeholder = previousArt,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
@@ -2741,8 +2749,16 @@ fun NowPlayingScreen(
                         model = artRequest,
                         contentDescription = null,
                         contentScale = sleeveContentScale,
+                        // With a preview of the new cover underneath, a placeholder here would
+                        // hide it behind the old one; without one, it is what bridges the gap.
+                        placeholder = if (!useRemoteArtworkFallback && localPreviewRequest != null) null else previousArt,
                         onState = {
                             artLoaded = it is AsyncImagePainter.State.Success
+                            when (it) {
+                                is AsyncImagePainter.State.Success -> previousArt = it.painter
+                                is AsyncImagePainter.State.Error, is AsyncImagePainter.State.Empty -> previousArt = null
+                                else -> Unit
+                            }
                             if (it is AsyncImagePainter.State.Success) {
                                 val image = it.result.image
                                 val measured = image.width.toFloat() / image.height.coerceAtLeast(1)
