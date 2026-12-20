@@ -1,0 +1,369 @@
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index b78232e..15fee16 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -105,7 +105,7 @@ jobs:
+           for f in app/build/outputs/apk/standard/release/app-standard-*.apk; do
+             [ -f "$f" ] || continue
+             base=$(basename "$f" | sed -E 's/app-standard-(.*)-release(-unsigned)?\.apk/\1/')
+-            cp "$f" "release-apks/Tinque-${TAG}-standard-${base}.apk"
++            cp "$f" "release-apks/Verso-${TAG}-standard-${base}.apk"
+           done
+ 
+           ls -lh release-apks/
+@@ -114,9 +114,9 @@ jobs:
+         id: release_notes
+         run: |
+           cat << 'EOF' > release_notes.md
+-          ## 🎵 Tinque Release
++          ## 🎵 Verso Release
+ 
+-          Tinque is a modern, privacy-respecting local & streaming music player with lossless audio, word-synced lyrics, and native hardware equalizer integration.
++          Verso is a modern, privacy-respecting local & streaming music player with lossless audio, word-synced lyrics, and native hardware equalizer integration.
+ 
+           Forked with credit and gratitude from [kushagrasinghx/BitChord](https://github.com/kushagrasinghx/BitChord).
+ 
+@@ -130,7 +130,7 @@ jobs:
+         uses: softprops/action-gh-release@v2
+         with:
+           tag_name: ${{ env.RELEASE_TAG }}
+-          name: Tinque ${{ env.RELEASE_TAG }}
++          name: Verso ${{ env.RELEASE_TAG }}
+           body_path: release_notes.md
+           files: release-apks/*.apk
+           draft: false
+diff --git a/app/src/main/java/com/music/bitchord/ui/replay/ReplayPoster.kt b/app/src/main/java/com/music/bitchord/ui/replay/ReplayPoster.kt
+index f77b944..25684ac 100644
+--- a/app/src/main/java/com/music/bitchord/ui/replay/ReplayPoster.kt
++++ b/app/src/main/java/com/music/bitchord/ui/replay/ReplayPoster.kt
+@@ -395,11 +395,11 @@ private fun drawHeader(
+     val brand = type.heading(46f, 0xE6FFFFFF.toInt()).apply {
+         textAlign = Paint.Align.RIGHT
+     }
+-    canvas.drawText("Tinque", POSTER_W - MARGIN, 132f, brand)
++    canvas.drawText("Verso", POSTER_W - MARGIN, 132f, brand)
+     // The mark, to the left of the word, exactly as the story header and the
+     // card carry it. Without it the one artefact of this app that ends up in
+     // somebody else's chat was the only place the logo didn't appear.
+-    val wordWidth = brand.measureText("Tinque")
++    val wordWidth = brand.measureText("Verso")
+     drawLogo(canvas, context, POSTER_W - MARGIN - wordWidth - LOGO_GAP, 132f)
+ 
+     val credit = listOfNotNull(
+diff --git a/app/src/main/java/com/music/bitchord/ui/replay/ReplayStories.kt b/app/src/main/java/com/music/bitchord/ui/replay/ReplayStories.kt
+index 33eb611..44cfce7 100644
+--- a/app/src/main/java/com/music/bitchord/ui/replay/ReplayStories.kt
++++ b/app/src/main/java/com/music/bitchord/ui/replay/ReplayStories.kt
+@@ -409,7 +409,7 @@ private fun StoryChrome(
+             )
+             Spacer(Modifier.width(7.dp))
+             Text(
+-                text = "Tinque",
++                text = "Verso",
+                 style = MaterialTheme.typography.titleMedium,
+                 fontWeight = FontWeight.W700,
+                 color = Color.White.copy(alpha = 0.9f),
+diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
+index b90e7a9..8397df7 100644
+--- a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
++++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
+@@ -3984,7 +3984,7 @@ fun SettingsScreen(
+ 
+         Text(
+             text = buildAnnotatedString {
+-                append("Tinque $version  ")
++                append("Verso $version  ")
+                 val linkStyles = TextLinkStyles(
+                     style = SpanStyle(
+                         color = MaterialTheme.colorScheme.primary,
+diff --git a/app/src/main/res/values-de/strings.xml b/app/src/main/res/values-de/strings.xml
+index dfb8c8f..b379bf6 100644
+--- a/app/src/main/res/values-de/strings.xml
++++ b/app/src/main/res/values-de/strings.xml
+@@ -1,5 +1,5 @@
+ <resources>
+-    <string name="app_name">Tinque</string>
++    <string name="app_name">Verso</string>
+     <string name="playback_channel_name">Wird wiedergegeben</string>
+     <string name="download_channel_name">Downloads</string>
+     <string name="download_channel_description">Songs, die in deinem Musikordner gespeichert werden</string>
+diff --git a/app/src/main/res/values-es/strings.xml b/app/src/main/res/values-es/strings.xml
+index e032da9..38639cb 100644
+--- a/app/src/main/res/values-es/strings.xml
++++ b/app/src/main/res/values-es/strings.xml
+@@ -1,5 +1,5 @@
+ <resources>
+-    <string name="app_name">Tinque</string>
++    <string name="app_name">Verso</string>
+     <string name="playback_channel_name">Reproduciendo</string>
+     <string name="download_channel_name">Descargas</string>
+     <string name="download_channel_description">Canciones guardadas en tu carpeta Música</string>
+diff --git a/app/src/main/res/values-es/strings_translations.xml b/app/src/main/res/values-es/strings_translations.xml
+index 1b75845..140218f 100644
+--- a/app/src/main/res/values-es/strings_translations.xml
++++ b/app/src/main/res/values-es/strings_translations.xml
+@@ -1,9 +1,9 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <!-- Spanish translations of the strings the app had only in English. -->
+ <resources>
+-    <string name="quick_play_tile_label">Reproducir Tinque</string>
+-    <string name="quick_play_tile_start">Iniciar reproducción de Tinque</string>
+-    <string name="quick_play_tile_stop">Detener reproducción de Tinque</string>
++    <string name="quick_play_tile_label">Reproducir Verso</string>
++    <string name="quick_play_tile_start">Iniciar reproducción de Verso</string>
++    <string name="quick_play_tile_stop">Detener reproducción de Verso</string>
+     <string name="cast_connect_failed">No se pudo conectar con Chromecast.</string>
+     <string name="cast_track_unsupported">Esta canción no se pudo reproducir en Chromecast.</string>
+     <string name="favorites">Favoritas</string>
+@@ -335,7 +335,7 @@
+     <string name="chromecast_local_file_unavailable">No se pudo poner este archivo local a disposición de Chromecast en tu red local.</string>
+     <string name="chromecast_playback_failed">Chromecast no pudo reproducir esta canción. Comprueba que el teléfono y la tele estén en la misma red local.</string>
+     <string name="keep_screen_on">Mantener la pantalla encendida</string>
+-    <string name="keep_screen_on_subtitle">Evita que la pantalla se apague mientras Tinque está abierta</string>
++    <string name="keep_screen_on_subtitle">Evita que la pantalla se apague mientras Verso está abierta</string>
+     <string name="keep_screen_on_during_lyrics">Mantener la pantalla encendida con la letra abierta</string>
+     <string name="keep_screen_on_during_lyrics_subtitle">Evita que la pantalla se apague mientras el panel de letra está abierto</string>
+     <string name="show_status_bar">Mostrar la barra de estado</string>
+@@ -344,7 +344,7 @@
+     <string name="quiet_mode">Modo silencioso</string>
+     <string name="quiet_mode_subtitle">Reproducción inmersiva: sin notificación multimedia y con la barra de estado oculta</string>
+     <string name="screen_orientation">Orientación de la pantalla</string>
+-    <string name="screen_orientation_subtitle">Elige cómo responde Tinque al girar el dispositivo</string>
++    <string name="screen_orientation_subtitle">Elige cómo responde Verso al girar el dispositivo</string>
+     <string name="orientation_system">Sistema</string>
+     <string name="orientation_portrait">Vertical</string>
+     <string name="orientation_landscape">Horizontal</string>
+@@ -681,10 +681,10 @@
+     <string name="grid_titles_on_art">Sobre la carátula</string>
+     <string name="reorder_bar_undo">Deshacer</string>
+     <string name="reorder_bar_done">Listo</string>
+-    <string name="volume_handoff">Volumen separado para Tinque</string>
+-    <string name="volume_handoff_subtitle">Mantiene un volumen multimedia para Tinque y otro para las demás apps, por dispositivo. El de Tinque vuelve cuando empieza a sonar y el de las demás cuando se detiene, así otras apps nunca empiezan con el volumen de Tinque.</string>
++    <string name="volume_handoff">Volumen separado para Verso</string>
++    <string name="volume_handoff_subtitle">Mantiene un volumen multimedia para Verso y otro para las demás apps, por dispositivo. El de Verso vuelve cuando empieza a sonar y el de las demás cuando se detiene, así otras apps nunca empiezan con el volumen de Verso.</string>
+     <string name="volume_handoff_bluetooth">También al conectar Bluetooth</string>
+-    <string name="volume_handoff_bluetooth_subtitle">Permite dispositivos cercanos para que un dispositivo Bluetooth que se conecte con Tinque cerrada baje al volumen de las demás apps.</string>
++    <string name="volume_handoff_bluetooth_subtitle">Permite dispositivos cercanos para que un dispositivo Bluetooth que se conecte con Verso cerrada baje al volumen de las demás apps.</string>
+     <string name="bottom_bar_bounce">Barra inferior con rebote</string>
+     <string name="bottom_bar_bounce_subtitle">La barra se asienta con un pequeño rebote al plegarse y desplegarse</string>
+     <string name="leveling_lift_window_down">Mostrar nivel más bajo</string>
+@@ -740,7 +740,7 @@
+     <string name="l10n_lyrics_sources_colon">Fuentes de letras:</string>
+     <string name="l10n_more_actions">Más acciones</string>
+     <string name="l10n_more_options">Más opciones</string>
+-    <string name="l10n_no_edit_permission">Tinque no tuvo permiso para editar el archivo de audio</string>
++    <string name="l10n_no_edit_permission">Verso no tuvo permiso para editar el archivo de audio</string>
+     <string name="l10n_no_lyrics_found">No se encontró ninguna letra que coincida</string>
+     <string name="l10n_no_lyrics_hint">Inténtalo de nuevo o cambia el título, el artista o las fuentes.</string>
+     <string name="l10n_nothing_to_share">No hay archivos de audio para compartir</string>
+diff --git a/app/src/main/res/values-fr/strings.xml b/app/src/main/res/values-fr/strings.xml
+index 67b1aad..03603a0 100644
+--- a/app/src/main/res/values-fr/strings.xml
++++ b/app/src/main/res/values-fr/strings.xml
+@@ -1,5 +1,5 @@
+ <resources>
+-    <string name="app_name">Tinque</string>
++    <string name="app_name">Verso</string>
+     <string name="playback_channel_name">Lecture en cours</string>
+     <string name="download_channel_name">Téléchargements</string>
+     <string name="download_channel_description">Chansons enregistrées dans votre dossier Musique</string>
+diff --git a/app/src/main/res/values-he/strings.xml b/app/src/main/res/values-he/strings.xml
+index f84c70f..a1ec8e3 100644
+--- a/app/src/main/res/values-he/strings.xml
++++ b/app/src/main/res/values-he/strings.xml
+@@ -1,6 +1,6 @@
+ <?xml version='1.0' encoding='utf-8'?>
+ <resources>
+-    <string name="app_name">Tinque</string>
++    <string name="app_name">Verso</string>
+     <string name="playback_channel_name">מתנגן כעת</string>
+     <string name="download_channel_name">הורדות</string>
+     <string name="download_channel_description">שירים שנשמרים בתיקיית המוזיקה שלך</string>
+diff --git a/app/src/main/res/values-hi/strings.xml b/app/src/main/res/values-hi/strings.xml
+index 914cf7c..ac14e92 100644
+--- a/app/src/main/res/values-hi/strings.xml
++++ b/app/src/main/res/values-hi/strings.xml
+@@ -1,5 +1,5 @@
+ <resources>
+-    <string name="app_name">Tinque</string>
++    <string name="app_name">Verso</string>
+     <string name="playback_channel_name">अभी चल रहा है</string>
+     <string name="download_channel_name">डाउनलोड</string>
+     <string name="download_channel_description">आपके संगीत फ़ोल्डर में सेव हो रहे गाने</string>
+diff --git a/app/src/main/res/values-id/strings.xml b/app/src/main/res/values-id/strings.xml
+index 3cc72d4..c5e1bde 100644
+--- a/app/src/main/res/values-id/strings.xml
++++ b/app/src/main/res/values-id/strings.xml
+@@ -1,5 +1,5 @@
+ <resources>
+-    <string name="app_name">Tinque</string>
++    <string name="app_name">Verso</string>
+     <string name="playback_channel_name">Sedang diputar</string>
+     <string name="download_channel_name">Unduhan</string>
+     <string name="download_channel_description">Lagu yang sedang disimpan ke folder Musik Anda</string>
+diff --git a/app/src/main/res/values-it/strings.xml b/app/src/main/res/values-it/strings.xml
+index d1b92d8..7f7d8c0 100644
+--- a/app/src/main/res/values-it/strings.xml
++++ b/app/src/main/res/values-it/strings.xml
+@@ -1,5 +1,5 @@
+ <resources>
+-    <string name="app_name">Tinque</string>
++    <string name="app_name">Verso</string>
+     <string name="playback_channel_name">In riproduzione</string>
+     <string name="download_channel_name">Download</string>
+     <string name="download_channel_description">Brani salvati nella tua cartella Musica</string>
+diff --git a/app/src/main/res/values-ja/strings.xml b/app/src/main/res/values-ja/strings.xml
+index 48cfe06..5666d48 100644
+--- a/app/src/main/res/values-ja/strings.xml
++++ b/app/src/main/res/values-ja/strings.xml
+@@ -1,8 +1,8 @@
+ <resources>
+-    <string name="app_name">Tinque</string>
+-    <string name="quick_play_tile_label">Tinque再生</string>
+-    <string name="quick_play_tile_start">Tinqueの再生を開始</string>
+-    <string name="quick_play_tile_stop">Tinqueの再生を停止</string>
++    <string name="app_name">Verso</string>
++    <string name="quick_play_tile_label">Verso再生</string>
++    <string name="quick_play_tile_start">Versoの再生を開始</string>
++    <string name="quick_play_tile_stop">Versoの再生を停止</string>
+     <string name="cast_connect_failed">Chromecastに接続できませんでした。</string>
+     <string name="cast_track_unsupported">この曲はChromecastで再生できませんでした。</string>
+     <string name="playback_channel_name">再生中</string>
+@@ -895,7 +895,7 @@
+     <string name="chromecast_local_file_unavailable">ローカルネットワーク経由でこのファイルをChromecastに共有できませんでした。</string>
+     <string name="chromecast_playback_failed">Chromecastで再生できませんでした。スマートフォンとテレビが同じネットワークにあるか確認してください。</string>
+     <string name="keep_screen_on">画面を常にオンにする</string>
+-    <string name="keep_screen_on_subtitle">Tinqueの使用中に画面が消灯しないようにします</string>
++    <string name="keep_screen_on_subtitle">Versoの使用中に画面が消灯しないようにします</string>
+     <string name="keep_screen_on_during_lyrics">歌詞表示中は画面を常にオンにする</string>
+     <string name="keep_screen_on_during_lyrics_subtitle">歌詞画面を開いている間、画面が自動消灯しないようにします</string>
+     <string name="show_status_bar">ステータスバーを表示</string>
+@@ -1248,10 +1248,10 @@
+     <string name="grid_titles_on_art">ジャケットに重ねる</string>
+     <string name="reorder_bar_undo">元に戻す</string>
+     <string name="reorder_bar_done">完了</string>
+-    <string name="volume_handoff">Tinque の音量を分ける</string>
+-    <string name="volume_handoff_subtitle">Tinque とほかのアプリで、機器ごとに音量を別々に覚えます。Tinque で再生すると Tinque の音量に、止めるとほかのアプリの音量に戻すので、ほかのアプリが Tinque の音量で鳴りません</string>
++    <string name="volume_handoff">Verso の音量を分ける</string>
++    <string name="volume_handoff_subtitle">Verso とほかのアプリで、機器ごとに音量を別々に覚えます。Verso で再生すると Verso の音量に、止めるとほかのアプリの音量に戻すので、ほかのアプリが Verso の音量で鳴りません</string>
+     <string name="volume_handoff_bluetooth">Bluetooth をつないだときも下げる</string>
+-    <string name="volume_handoff_bluetooth_subtitle">「付近のデバイス」を許可すると、Tinque を開いていないときに Bluetooth 機器をつないでも、ほかのアプリの音量に下げます</string>
++    <string name="volume_handoff_bluetooth_subtitle">「付近のデバイス」を許可すると、Verso を開いていないときに Bluetooth 機器をつないでも、ほかのアプリの音量に下げます</string>
+     <string name="bottom_bar_bounce">ボトムバーを弾ませる</string>
+     <string name="bottom_bar_bounce_subtitle">縮む・広がるときに、止まり際で軽く弾みます</string>
+     <string name="leveling_lift_window_down">低い方を表示</string>
+diff --git a/app/src/main/res/values-pl/strings.xml b/app/src/main/res/values-pl/strings.xml
+index 5905572..5321bfb 100644
+--- a/app/src/main/res/values-pl/strings.xml
++++ b/app/src/main/res/values-pl/strings.xml
+@@ -1,6 +1,6 @@
+ <?xml version='1.0' encoding='utf-8'?>
+ <resources>
+-    <string name="app_name">Tinque</string>
++    <string name="app_name">Verso</string>
+     <string name="playback_channel_name">Teraz gra</string>
+     <string name="download_channel_name">Pobrane</string>
+     <string name="download_channel_description">Utwory są zapisywane do folderu Muzyka</string>
+diff --git a/app/src/main/res/values-pt/strings.xml b/app/src/main/res/values-pt/strings.xml
+index 722f527..18c4ba3 100644
+--- a/app/src/main/res/values-pt/strings.xml
++++ b/app/src/main/res/values-pt/strings.xml
+@@ -1,6 +1,6 @@
+ <?xml version='1.0' encoding='utf-8'?>
+ <resources>
+-    <string name="app_name">Tinque</string>
++    <string name="app_name">Verso</string>
+     <string name="playback_channel_name">Tocando agora</string>
+     <string name="download_channel_name">Downloads</string>
+     <string name="download_channel_description">Músicas sendo salvas na sua pasta de Música</string>
+diff --git a/app/src/main/res/values-ru/strings.xml b/app/src/main/res/values-ru/strings.xml
+index b9db358..7850b12 100644
+--- a/app/src/main/res/values-ru/strings.xml
++++ b/app/src/main/res/values-ru/strings.xml
+@@ -1,5 +1,5 @@
+ <resources>
+-    <string name="app_name">Tinque</string>
++    <string name="app_name">Verso</string>
+     <string name="playback_channel_name">Сейчас играет</string>
+     <string name="download_channel_name">Загрузки</string>
+     <string name="download_channel_description">Песни сохраняются в папку «Музыка»</string>
+diff --git a/app/src/main/res/values-tr/strings.xml b/app/src/main/res/values-tr/strings.xml
+index b264e04..f28c626 100644
+--- a/app/src/main/res/values-tr/strings.xml
++++ b/app/src/main/res/values-tr/strings.xml
+@@ -1,5 +1,5 @@
+ <resources>
+-    <string name="app_name">Tinque</string>
++    <string name="app_name">Verso</string>
+     <string name="playback_channel_name">Şu an çalıyor</string>
+     <string name="download_channel_name">İndirmeler</string>
+     <string name="download_channel_description">Müzik klasörüne kaydedilen şarkılar</string>
+diff --git a/app/src/main/res/values-zh/strings.xml b/app/src/main/res/values-zh/strings.xml
+index f61dc95..c82011e 100644
+--- a/app/src/main/res/values-zh/strings.xml
++++ b/app/src/main/res/values-zh/strings.xml
+@@ -1,5 +1,5 @@
+ <resources>
+-    <string name="app_name">Tinque</string>
++    <string name="app_name">Verso</string>
+     <string name="playback_channel_name">正在播放</string>
+     <string name="download_channel_name">下载</string>
+     <string name="download_channel_description">正在保存到你的音乐文件夹的歌曲</string>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index ba69db1..10d93a8 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -1,8 +1,8 @@
+ <resources>
+-    <string name="app_name">Tinque</string>
+-    <string name="quick_play_tile_label">Tinque play</string>
+-    <string name="quick_play_tile_start">Start Tinque playback</string>
+-    <string name="quick_play_tile_stop">Stop Tinque playback</string>
++    <string name="app_name">Verso</string>
++    <string name="quick_play_tile_label">Verso play</string>
++    <string name="quick_play_tile_start">Start Verso playback</string>
++    <string name="quick_play_tile_stop">Stop Verso playback</string>
+     <string name="cast_connect_failed">Could not connect to Chromecast.</string>
+     <string name="cast_track_unsupported">This track could not be played on Chromecast.</string>
+     <string name="playback_channel_name">Now playing</string>
+@@ -991,7 +991,7 @@
+     <string name="chromecast_local_file_unavailable">Could not make this local file available to Chromecast on your local network.</string>
+     <string name="chromecast_playback_failed">Chromecast could not play this track. Check that the phone and TV are on the same local network.</string>
+     <string name="keep_screen_on">Keep screen on</string>
+-    <string name="keep_screen_on_subtitle">Prevent the display from timing out while Tinque is open</string>
++    <string name="keep_screen_on_subtitle">Prevent the display from timing out while Verso is open</string>
+     <string name="keep_screen_on_during_lyrics">Keep screen on while lyrics are open</string>
+     <string name="keep_screen_on_during_lyrics_subtitle">Prevent the display from turning off while the lyrics panel is open</string>
+     <string name="show_status_bar">Show status bar</string>
+@@ -1004,7 +1004,7 @@
+     <string name="quiet_mode">Quiet mode</string>
+     <string name="quiet_mode_subtitle">Immersive playback: no media notification, status bar tucked away</string>
+     <string name="screen_orientation">Screen orientation</string>
+-    <string name="screen_orientation_subtitle">Choose how Tinque responds to device rotation</string>
++    <string name="screen_orientation_subtitle">Choose how Verso responds to device rotation</string>
+     <string name="orientation_system">System</string>
+     <string name="orientation_portrait">Portrait</string>
+     <string name="orientation_landscape">Landscape</string>
+@@ -1342,10 +1342,10 @@
+     <string name="grid_titles_on_art">On the artwork</string>
+     <string name="reorder_bar_undo">Undo</string>
+     <string name="reorder_bar_done">Done</string>
+-    <string name="volume_handoff">Separate volume for Tinque</string>
+-    <string name="volume_handoff_subtitle">Keeps one media volume for Tinque and another for other apps, per device. Tinque\'s comes back when it starts playing, the others\' when it stops, so other apps never start at Tinque\'s volume.</string>
++    <string name="volume_handoff">Separate volume for Verso</string>
++    <string name="volume_handoff_subtitle">Keeps one media volume for Verso and another for other apps, per device. Verso\'s comes back when it starts playing, the others\' when it stops, so other apps never start at Verso\'s volume.</string>
+     <string name="volume_handoff_bluetooth">Also when Bluetooth connects</string>
+-    <string name="volume_handoff_bluetooth_subtitle">Allow nearby devices so a Bluetooth device that connects while Tinque is closed is turned down to the other apps\' volume.</string>
++    <string name="volume_handoff_bluetooth_subtitle">Allow nearby devices so a Bluetooth device that connects while Verso is closed is turned down to the other apps\' volume.</string>
+     <string name="bottom_bar_bounce">Bouncy bottom bar</string>
+     <string name="bottom_bar_bounce_subtitle">The bar settles with a small bounce as it folds and unfolds</string>
+     <string name="leveling_lift_window_down">Show lower lift</string>
+@@ -1401,7 +1401,7 @@
+     <string name="l10n_lyrics_sources_colon">Lyrics sources:</string>
+     <string name="l10n_more_actions">More actions</string>
+     <string name="l10n_more_options">More options</string>
+-    <string name="l10n_no_edit_permission">Tinque wasn\'t allowed to edit the audio file</string>
++    <string name="l10n_no_edit_permission">Verso wasn\'t allowed to edit the audio file</string>
+     <string name="l10n_no_lyrics_found">No matching lyrics found</string>
+     <string name="l10n_no_lyrics_hint">Try again, or change the title, artist or sources.</string>
+     <string name="l10n_nothing_to_share">No audio files to share</string>
