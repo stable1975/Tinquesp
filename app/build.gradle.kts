@@ -51,8 +51,11 @@ android {
         // Haze falls back to a translucent scrim below that.
         minSdk = 26
         targetSdk = 36
-        versionCode = 107
-        versionName = "2.9.4"
+        // The release workflow passes the tag it is building as appVersionName and
+        // appVersionCode, so the installed app reports that version ("3.0") and not
+        // whatever was last typed in here. A local build, which gets neither, keeps these.
+        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 107
+        versionName = (project.findProperty("appVersionName") as String?)?.takeIf { it.isNotBlank() } ?: "2.9.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

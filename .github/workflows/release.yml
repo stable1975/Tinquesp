@@ -51,12 +51,10 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Standard Release
-        run: ./gradlew assembleStandardRelease
-
-      - name: Prepare and Organize Release APKs
-        id: prepare_apks
+      - name: Resolve Release Version
         run: |
+          APP_VERSION_NAME=""
+          APP_VERSION_CODE=""
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.tag_name }}" ]; then
             TAG="${{ github.event.inputs.tag_name }}"
           elif [ "${{ github.ref_type }}" = "tag" ]; then
@@ -70,7 +68,36 @@ jobs:
               TAG="v${VERSION}"
             fi
           fi
+          # GitHub refuses a release tag that has spaces in it.
+          TAG="${TAG// /-}"
           echo "RELEASE_TAG=$TAG" >> $GITHUB_ENV
+
+          # A tag typed by hand or pushed names the version the APK must report. A build
+          # from a plain push keeps the version written in app/build.gradle.kts.
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.tag_name }}" ] || [ "${{ github.ref_type }}" = "tag" ]; then
+            APP_VERSION_NAME="${TAG#v}"
+            # The version code must grow with every release or Android refuses the update:
+            # 3.0 -> 30000, 2.9.4 -> 20904. A tag with no number in it falls back to the run number.
+            if [[ "$APP_VERSION_NAME" =~ ^([0-9]+)(\.([0-9]+))?(\.([0-9]+))? ]]; then
+              APP_VERSION_CODE=$(( 10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[3]:-0} * 100 + 10#${BASH_REMATCH[5]:-0} ))
+            else
+              APP_VERSION_CODE=$(( 1000 + ${{ github.run_number }} ))
+            fi
+          fi
+          echo "APP_VERSION_NAME=$APP_VERSION_NAME" >> $GITHUB_ENV
+          echo "APP_VERSION_CODE=$APP_VERSION_CODE" >> $GITHUB_ENV
+          echo "Building $TAG (versionName='$APP_VERSION_NAME', versionCode='$APP_VERSION_CODE')"
+
+      - name: Build Standard Release
+        run: |
+          ./gradlew assembleStandardRelease \
+            ${APP_VERSION_NAME:+-PappVersionName="$APP_VERSION_NAME"} \
+            ${APP_VERSION_CODE:+-PappVersionCode="$APP_VERSION_CODE"}
+
+      - name: Prepare and Organize Release APKs
+        id: prepare_apks
+        run: |
+          TAG="$RELEASE_TAG"
 
           mkdir -p release-apks
 
