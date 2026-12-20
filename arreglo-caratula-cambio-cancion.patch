@@ -1,0 +1,27 @@
+diff --git a/app/src/main/java/com/music/bitchord/ui/player/NowPlayingScreen.kt b/app/src/main/java/com/music/bitchord/ui/player/NowPlayingScreen.kt
+index d8e4f1a..f96437c 100644
+--- a/app/src/main/java/com/music/bitchord/ui/player/NowPlayingScreen.kt
++++ b/app/src/main/java/com/music/bitchord/ui/player/NowPlayingScreen.kt
+@@ -2749,9 +2749,19 @@ fun NowPlayingScreen(
+                         model = artRequest,
+                         contentDescription = null,
+                         contentScale = sleeveContentScale,
+-                        // With a preview of the new cover underneath, a placeholder here would
+-                        // hide it behind the old one; without one, it is what bridges the gap.
+-                        placeholder = if (!useRemoteArtworkFallback && localPreviewRequest != null) null else previousArt,
++                        // While the new cover loads, draw the old one in its place. With a preview
++                        // of the new cover underneath it would hide that preview behind the old
++                        // one, so then there is nothing to bridge and the preview shows through.
++                        // (This is `transform` because Coil's AsyncImage takes either a
++                        // `placeholder` or `onState`, not both.)
++                        transform = { state ->
++                            val held = if (!useRemoteArtworkFallback && localPreviewRequest != null) null else previousArt
++                            if (state is AsyncImagePainter.State.Loading && held != null) {
++                                AsyncImagePainter.State.Loading(held)
++                            } else {
++                                state
++                            }
++                        },
+                         onState = {
+                             artLoaded = it is AsyncImagePainter.State.Success
+                             when (it) {
