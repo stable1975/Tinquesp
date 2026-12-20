@@ -1,8 +1,8 @@
 <resources>
-    <string name="app_name">Tinque</string>
-    <string name="quick_play_tile_label">Tinque play</string>
-    <string name="quick_play_tile_start">Start Tinque playback</string>
-    <string name="quick_play_tile_stop">Stop Tinque playback</string>
+    <string name="app_name">Verso</string>
+    <string name="quick_play_tile_label">Verso play</string>
+    <string name="quick_play_tile_start">Start Verso playback</string>
+    <string name="quick_play_tile_stop">Stop Verso playback</string>
     <string name="cast_connect_failed">Could not connect to Chromecast.</string>
     <string name="cast_track_unsupported">This track could not be played on Chromecast.</string>
     <string name="playback_channel_name">Now playing</string>
@@ -991,7 +991,7 @@
     <string name="chromecast_local_file_unavailable">Could not make this local file available to Chromecast on your local network.</string>
     <string name="chromecast_playback_failed">Chromecast could not play this track. Check that the phone and TV are on the same local network.</string>
     <string name="keep_screen_on">Keep screen on</string>
-    <string name="keep_screen_on_subtitle">Prevent the display from timing out while Tinque is open</string>
+    <string name="keep_screen_on_subtitle">Prevent the display from timing out while Verso is open</string>
     <string name="keep_screen_on_during_lyrics">Keep screen on while lyrics are open</string>
     <string name="keep_screen_on_during_lyrics_subtitle">Prevent the display from turning off while the lyrics panel is open</string>
     <string name="show_status_bar">Show status bar</string>
@@ -1004,7 +1004,7 @@
     <string name="quiet_mode">Quiet mode</string>
     <string name="quiet_mode_subtitle">Immersive playback: no media notification, status bar tucked away</string>
     <string name="screen_orientation">Screen orientation</string>
-    <string name="screen_orientation_subtitle">Choose how Tinque responds to device rotation</string>
+    <string name="screen_orientation_subtitle">Choose how Verso responds to device rotation</string>
     <string name="orientation_system">System</string>
     <string name="orientation_portrait">Portrait</string>
     <string name="orientation_landscape">Landscape</string>
@@ -1342,10 +1342,10 @@
     <string name="grid_titles_on_art">On the artwork</string>
     <string name="reorder_bar_undo">Undo</string>
     <string name="reorder_bar_done">Done</string>
-    <string name="volume_handoff">Separate volume for Tinque</string>
-    <string name="volume_handoff_subtitle">Keeps one media volume for Tinque and another for other apps, per device. Tinque\'s comes back when it starts playing, the others\' when it stops, so other apps never start at Tinque\'s volume.</string>
+    <string name="volume_handoff">Separate volume for Verso</string>
+    <string name="volume_handoff_subtitle">Keeps one media volume for Verso and another for other apps, per device. Verso\'s comes back when it starts playing, the others\' when it stops, so other apps never start at Verso\'s volume.</string>
     <string name="volume_handoff_bluetooth">Also when Bluetooth connects</string>
-    <string name="volume_handoff_bluetooth_subtitle">Allow nearby devices so a Bluetooth device that connects while Tinque is closed is turned down to the other apps\' volume.</string>
+    <string name="volume_handoff_bluetooth_subtitle">Allow nearby devices so a Bluetooth device that connects while Verso is closed is turned down to the other apps\' volume.</string>
     <string name="bottom_bar_bounce">Bouncy bottom bar</string>
     <string name="bottom_bar_bounce_subtitle">The bar settles with a small bounce as it folds and unfolds</string>
     <string name="leveling_lift_window_down">Show lower lift</string>
@@ -1401,7 +1401,7 @@
     <string name="l10n_lyrics_sources_colon">Lyrics sources:</string>
     <string name="l10n_more_actions">More actions</string>
     <string name="l10n_more_options">More options</string>
-    <string name="l10n_no_edit_permission">Tinque wasn\'t allowed to edit the audio file</string>
+    <string name="l10n_no_edit_permission">Verso wasn\'t allowed to edit the audio file</string>
     <string name="l10n_no_lyrics_found">No matching lyrics found</string>
     <string name="l10n_no_lyrics_hint">Try again, or change the title, artist or sources.</string>
     <string name="l10n_nothing_to_share">No audio files to share</string>

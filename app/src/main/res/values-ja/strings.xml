@@ -1,8 +1,8 @@
 <resources>
-    <string name="app_name">Tinque</string>
-    <string name="quick_play_tile_label">Tinque再生</string>
-    <string name="quick_play_tile_start">Tinqueの再生を開始</string>
-    <string name="quick_play_tile_stop">Tinqueの再生を停止</string>
+    <string name="app_name">Verso</string>
+    <string name="quick_play_tile_label">Verso再生</string>
+    <string name="quick_play_tile_start">Versoの再生を開始</string>
+    <string name="quick_play_tile_stop">Versoの再生を停止</string>
     <string name="cast_connect_failed">Chromecastに接続できませんでした。</string>
     <string name="cast_track_unsupported">この曲はChromecastで再生できませんでした。</string>
     <string name="playback_channel_name">再生中</string>
@@ -895,7 +895,7 @@
     <string name="chromecast_local_file_unavailable">ローカルネットワーク経由でこのファイルをChromecastに共有できませんでした。</string>
     <string name="chromecast_playback_failed">Chromecastで再生できませんでした。スマートフォンとテレビが同じネットワークにあるか確認してください。</string>
     <string name="keep_screen_on">画面を常にオンにする</string>
-    <string name="keep_screen_on_subtitle">Tinqueの使用中に画面が消灯しないようにします</string>
+    <string name="keep_screen_on_subtitle">Versoの使用中に画面が消灯しないようにします</string>
     <string name="keep_screen_on_during_lyrics">歌詞表示中は画面を常にオンにする</string>
     <string name="keep_screen_on_during_lyrics_subtitle">歌詞画面を開いている間、画面が自動消灯しないようにします</string>
     <string name="show_status_bar">ステータスバーを表示</string>
@@ -1248,10 +1248,10 @@
     <string name="grid_titles_on_art">ジャケットに重ねる</string>
     <string name="reorder_bar_undo">元に戻す</string>
     <string name="reorder_bar_done">完了</string>
-    <string name="volume_handoff">Tinque の音量を分ける</string>
-    <string name="volume_handoff_subtitle">Tinque とほかのアプリで、機器ごとに音量を別々に覚えます。Tinque で再生すると Tinque の音量に、止めるとほかのアプリの音量に戻すので、ほかのアプリが Tinque の音量で鳴りません</string>
+    <string name="volume_handoff">Verso の音量を分ける</string>
+    <string name="volume_handoff_subtitle">Verso とほかのアプリで、機器ごとに音量を別々に覚えます。Verso で再生すると Verso の音量に、止めるとほかのアプリの音量に戻すので、ほかのアプリが Verso の音量で鳴りません</string>
     <string name="volume_handoff_bluetooth">Bluetooth をつないだときも下げる</string>
-    <string name="volume_handoff_bluetooth_subtitle">「付近のデバイス」を許可すると、Tinque を開いていないときに Bluetooth 機器をつないでも、ほかのアプリの音量に下げます</string>
+    <string name="volume_handoff_bluetooth_subtitle">「付近のデバイス」を許可すると、Verso を開いていないときに Bluetooth 機器をつないでも、ほかのアプリの音量に下げます</string>
     <string name="bottom_bar_bounce">ボトムバーを弾ませる</string>
     <string name="bottom_bar_bounce_subtitle">縮む・広がるときに、止まり際で軽く弾みます</string>
     <string name="leveling_lift_window_down">低い方を表示</string>

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Spanish translations of the strings the app had only in English. -->
 <resources>
-    <string name="quick_play_tile_label">Reproducir Tinque</string>
-    <string name="quick_play_tile_start">Iniciar reproducción de Tinque</string>
-    <string name="quick_play_tile_stop">Detener reproducción de Tinque</string>
+    <string name="quick_play_tile_label">Reproducir Verso</string>
+    <string name="quick_play_tile_start">Iniciar reproducción de Verso</string>
+    <string name="quick_play_tile_stop">Detener reproducción de Verso</string>
     <string name="cast_connect_failed">No se pudo conectar con Chromecast.</string>
     <string name="cast_track_unsupported">Esta canción no se pudo reproducir en Chromecast.</string>
     <string name="favorites">Favoritas</string>
@@ -335,7 +335,7 @@
     <string name="chromecast_local_file_unavailable">No se pudo poner este archivo local a disposición de Chromecast en tu red local.</string>
     <string name="chromecast_playback_failed">Chromecast no pudo reproducir esta canción. Comprueba que el teléfono y la tele estén en la misma red local.</string>
     <string name="keep_screen_on">Mantener la pantalla encendida</string>
-    <string name="keep_screen_on_subtitle">Evita que la pantalla se apague mientras Tinque está abierta</string>
+    <string name="keep_screen_on_subtitle">Evita que la pantalla se apague mientras Verso está abierta</string>
     <string name="keep_screen_on_during_lyrics">Mantener la pantalla encendida con la letra abierta</string>
     <string name="keep_screen_on_during_lyrics_subtitle">Evita que la pantalla se apague mientras el panel de letra está abierto</string>
     <string name="show_status_bar">Mostrar la barra de estado</string>
@@ -344,7 +344,7 @@
     <string name="quiet_mode">Modo silencioso</string>
     <string name="quiet_mode_subtitle">Reproducción inmersiva: sin notificación multimedia y con la barra de estado oculta</string>
     <string name="screen_orientation">Orientación de la pantalla</string>
-    <string name="screen_orientation_subtitle">Elige cómo responde Tinque al girar el dispositivo</string>
+    <string name="screen_orientation_subtitle">Elige cómo responde Verso al girar el dispositivo</string>
     <string name="orientation_system">Sistema</string>
     <string name="orientation_portrait">Vertical</string>
     <string name="orientation_landscape">Horizontal</string>
@@ -681,10 +681,10 @@
     <string name="grid_titles_on_art">Sobre la carátula</string>
     <string name="reorder_bar_undo">Deshacer</string>
     <string name="reorder_bar_done">Listo</string>
-    <string name="volume_handoff">Volumen separado para Tinque</string>
-    <string name="volume_handoff_subtitle">Mantiene un volumen multimedia para Tinque y otro para las demás apps, por dispositivo. El de Tinque vuelve cuando empieza a sonar y el de las demás cuando se detiene, así otras apps nunca empiezan con el volumen de Tinque.</string>
+    <string name="volume_handoff">Volumen separado para Verso</string>
+    <string name="volume_handoff_subtitle">Mantiene un volumen multimedia para Verso y otro para las demás apps, por dispositivo. El de Verso vuelve cuando empieza a sonar y el de las demás cuando se detiene, así otras apps nunca empiezan con el volumen de Verso.</string>
     <string name="volume_handoff_bluetooth">También al conectar Bluetooth</string>
-    <string name="volume_handoff_bluetooth_subtitle">Permite dispositivos cercanos para que un dispositivo Bluetooth que se conecte con Tinque cerrada baje al volumen de las demás apps.</string>
+    <string name="volume_handoff_bluetooth_subtitle">Permite dispositivos cercanos para que un dispositivo Bluetooth que se conecte con Verso cerrada baje al volumen de las demás apps.</string>
     <string name="bottom_bar_bounce">Barra inferior con rebote</string>
     <string name="bottom_bar_bounce_subtitle">La barra se asienta con un pequeño rebote al plegarse y desplegarse</string>
     <string name="leveling_lift_window_down">Mostrar nivel más bajo</string>
@@ -740,7 +740,7 @@
     <string name="l10n_lyrics_sources_colon">Fuentes de letras:</string>
     <string name="l10n_more_actions">Más acciones</string>
     <string name="l10n_more_options">Más opciones</string>
-    <string name="l10n_no_edit_permission">Tinque no tuvo permiso para editar el archivo de audio</string>
+    <string name="l10n_no_edit_permission">Verso no tuvo permiso para editar el archivo de audio</string>
     <string name="l10n_no_lyrics_found">No se encontró ninguna letra que coincida</string>
     <string name="l10n_no_lyrics_hint">Inténtalo de nuevo o cambia el título, el artista o las fuentes.</string>
     <string name="l10n_nothing_to_share">No hay archivos de audio para compartir</string>

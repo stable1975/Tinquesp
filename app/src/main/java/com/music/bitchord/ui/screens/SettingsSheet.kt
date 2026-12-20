@@ -3984,7 +3984,7 @@ fun SettingsScreen(
 
         Text(
             text = buildAnnotatedString {
-                append("Tinque $version  ")
+                append("Verso $version  ")
                 val linkStyles = TextLinkStyles(
                     style = SpanStyle(
                         color = MaterialTheme.colorScheme.primary,
